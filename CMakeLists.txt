@@ -37,7 +37,8 @@ foreach(SHADER ${SHADER_SOURCES})
   add_custom_command(
 	OUTPUT ${BINARY}
 	COMMAND $<TARGET_FILE:Vulkan::glslc> ${SHADER} -M -o ${DEPFILE}
-	COMMAND $<TARGET_FILE:Vulkan::glslangValidator> -V100 ${SHADER} -o ${BINARY} -x
+	COMMAND $<TARGET_FILE:Vulkan::glslangValidator> -V100 ${SHADER} -o ${BINARY} -x -gVS
+	#COMMAND $<TARGET_FILE:Vulkan::glslangValidator> -V100 ${SHADER} -o ${BINARY} -x
 	MAIN_DEPENDENCY ${SHADER}
 	BYPRODUCTS ${DEPFILE}
 	DEPFILE ${DEPFILE}
