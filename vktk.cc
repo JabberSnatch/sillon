@@ -2580,6 +2580,9 @@ DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
     graph.DepthFirstTraversal(
         [this, &_command_buffer, _index](uint32_t,
                                          dstk::Registry::Node node) {
+        layout::DispatchGraph::Data const* graph_data =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+
         auto const* dispatch_pass = registry.ComponentLookup<layout::DispatchPass>(node);
 
         if (dispatch_pass) {
@@ -2754,8 +2757,6 @@ DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
             vkCmdEndRenderPass(_command_buffer);
         }
 
-        layout::DispatchGraph::Data const* graph_data =
-            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
 #if 0
         if (graph_data->edges_in.count(node))
         {

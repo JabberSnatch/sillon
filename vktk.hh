@@ -838,6 +838,8 @@ struct DispatchGraph
                                     uint32_t depth) -> void {
             std::vector<dstk::Registry::Node> current_nodes = graph->Outputs();
             std::vector<dstk::Registry::Node> node_queue = {};
+            std::unordered_set<dstk::Registry::Node> queued_nodes(current_nodes.begin(),
+                                                                  current_nodes.end());
 
             while (!current_nodes.empty())
             {
@@ -857,7 +859,11 @@ struct DispatchGraph
 
                         EdgeDesc const* edge_desc =
                             graph->data->registry->ComponentLookup<EdgeDesc>(edge);
-                        next_nodes.push_back(edge_desc->source);
+                        if (queued_nodes.count(edge_desc->source) == 0)
+                        {
+                            queued_nodes.insert(edge_desc->source);
+                            next_nodes.push_back(edge_desc->source);
+                        }
                     }
                 }
                 std::swap(next_nodes, current_nodes);
@@ -890,6 +896,8 @@ struct DispatchGraph
         {
             vkrg::layout::DispatchGraph const* current_graph = graph_stack.back();
             std::vector<dstk::Registry::Node> node_stack = current_graph->Inputs();
+            std::unordered_set<dstk::Registry::Node> queued_nodes(node_stack.begin(),
+                                                                  node_stack.end());
 
             while (!node_stack.empty())
             {
@@ -927,7 +935,11 @@ struct DispatchGraph
 
                         vkrg::layout::DispatchGraph::EdgeDesc const* edge_desc =
                             root->data->registry->ComponentLookup<vkrg::layout::DispatchGraph::EdgeDesc>(edge);
-                        node_stack.push_back(edge_desc->sink);
+                        if (queued_nodes.count(edge_desc->sink) == 0)
+                        {
+                            queued_nodes.insert(edge_desc->sink);
+                            node_stack.push_back(edge_desc->sink);
+                        }
                     }
                 }
             }
