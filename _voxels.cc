@@ -1315,9 +1315,9 @@ void Draw(void* _pstate,
     float how = (float)_swapchain.size.height / (float)_swapchain.size.width;
 
     {
-        numtk::vec2i transmittance_size{ 128, 128 };
+        numtk::vec2i transmittance_size{ 64, 64 };
         numtk::vec2i multi_scattering_size{ 128, 128 };
-        numtk::vec2i irradiance_size{ 512, 256 };
+        numtk::vec2i irradiance_size{ 256, 128 };
 
         numtk::vec3f sun_dir = numtk::vec3f{
             std::cos(_state->sun_spherical[1]) * std::cos(_state->sun_spherical[0]),
