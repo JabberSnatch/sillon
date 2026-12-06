@@ -121,7 +121,7 @@ float IterationCheck(inout int iteration_count)
 
 struct TraversalContext
 {
-    uvec2 depth_state;
+    uvec3 depth_state;
 
 #ifdef FLOAT_CONTEXT
     DDAContext ref_dda;
@@ -205,7 +205,7 @@ bool RegionTraversal_Base(out TraversalContext ctx, ivec3 org, ivec3 dir)
     int iteration_count = 0;
     uvec3 tex_data[(STACK_SIZE+1) / 2];
 
-    ctx.depth_state = uvec2(0, stack_depth);
+    ctx.depth_state = uvec3(0, stack_depth, 0);
 
     int log_node_size = int(log(node_size) / log(2));
     ctx.dda = FixedPointDDAInit_Base(org, dir, log_node_size);
@@ -338,7 +338,11 @@ bool RegionTraversal_Base(out TraversalContext ctx, ivec3 org, ivec3 dir)
                 }
                 else break; // no hit (probably an error)
             }
-            else if (ctx.depth_state.x > ctx.depth_state.y) break; // hit
+            else if (ctx.depth_state.x > ctx.depth_state.y)
+            {
+                ctx.depth_state.z = tex_data[min(ctx.depth_state.x, ctx.depth_state.y) >> 1].x;
+                break; // hit
+            }
         }
     }
 
@@ -364,6 +368,15 @@ ivec4 TraversalContext_Flatten(TraversalContext ctx)
     return voxel_coordinates;
 }
 
+ivec4 TraversalContext_PayloadCoords(TraversalContext ctx)
+{
+    ivec4 voxel_coordinates;
+    voxel_coordinates.xyz =
+        (ctx.dda_cache[ctx.depth_state.y-1].current_voxel << LOG_CHUNK_SIZE)
+        | ctx.dda.current_voxel;
+    return voxel_coordinates;
+}
+
 void RegionTraversal_HitData(inout ivec3 org, inout ivec3 dir, ivec4 voxel_coordinates)
 {
     int voxel_size = FIXED_PRECISION >> voxel_coordinates.w;
@@ -382,28 +395,15 @@ bool RegionTraversal_Query(inout TraversalContext ctx, ivec3 org, ivec3 dir)
     return RegionTraversal_Base(ctx, org, dir);
 }
 
-//bool RegionTraversal_Fixed(inout ivec3 org, inout ivec3 dir)
-bool RegionTraversal_Fixed(inout TraversalContext ctx, inout ivec3 org, inout ivec3 dir)
+bool RegionTraversal_Fixed(inout TraversalContext ctx,
+                           inout ivec3 org, inout ivec3 dir)
 {
-    //TraversalContext ctx;
     bool hit = false;
     hit = RegionTraversal_Base(ctx, org, dir);
 
     if (hit)
     {
         ivec4 voxel_coordinates = TraversalContext_Flatten(ctx);
-
-#if 0
-        int voxel_size = FIXED_PRECISION >> voxel_coordinates.w;
-        ivec3 hitp = FixedPointDDAHitP_Base(org, dir, voxel_coordinates.xyz, voxel_size, -1);
-
-        ivec3 offset = abs(hitp - (voxel_coordinates.xyz * voxel_size + voxel_size / 2));
-        ivec3 normal = ivec3(
-            greaterThanEqual(offset, ivec3(max(offset.x, max(offset.y, offset.z)))));
-
-        dir = -normal * sign(dir);
-        org = hitp;
-#endif
         RegionTraversal_HitData(org, dir, voxel_coordinates);
     }
 
@@ -411,7 +411,33 @@ bool RegionTraversal_Fixed(inout TraversalContext ctx, inout ivec3 org, inout iv
 }
 
 bool RegionTraversal_Fixed(inout TraversalContext ctx,
-                           inout ivec3 org, inout ivec3 dir, out vec2 uv)
+                           inout ivec3 org, inout ivec3 dir,
+                           out vec3 color)
+{
+    bool hit = false;
+    hit = RegionTraversal_Base(ctx, org, dir);
+
+    if (hit)
+    {
+        ivec4 voxel_coordinates = TraversalContext_Flatten(ctx);
+        RegionTraversal_HitData(org, dir, voxel_coordinates);
+
+        color = vec3(1.0);
+        int texture_index = int(ctx.depth_state.z) - int(leaves_begin);
+        if (ctx.depth_state.y >= stack_depth && texture_index >= 0)
+        {
+            ivec4 texture_coords = TraversalContext_PayloadCoords(ctx);
+            color = texelFetch(payloads[nonuniformEXT(texture_index)],
+                               texture_coords.xyz, 0).xyz;
+        }
+    }
+
+    return hit;
+}
+
+bool RegionTraversal_Fixed(inout TraversalContext ctx,
+                           inout ivec3 org, inout ivec3 dir,
+                           out vec2 uv)
 {
     bool hit = false;
     hit = RegionTraversal_Base(ctx, org, dir);
@@ -446,7 +472,7 @@ vec4 RegionTraversal4(vec3 org, vec3 dir, inout vec3 payload)
         int iteration_count = 0;
         uvec3 tex_data[(STACK_SIZE+1) / 2];
 
-        ctx.depth_state = uvec2(0, stack_depth);
+        ctx.depth_state = uvec3(0, stack_depth, 0);
 
 #ifdef FLOAT_CONTEXT
         vec3 org_cache[STACK_SIZE];
@@ -1311,19 +1337,28 @@ void main()
     ivec3 fdir = FixedPointDDARayDirection(dir);
     ivec3 light_fdir = FixedPointDDARayDirection(light_dir);
     //bool hit = RegionTraversal_Fixed(forg, fdir);
+#if 0
     vec2 hit_uv;
     bool hit = RegionTraversal_Fixed(main_ctx, forg, fdir, hit_uv);
+#else
+    vec3 hit_color = vec3(1.0);
+    bool hit = RegionTraversal_Fixed(main_ctx, forg, fdir, hit_color);
+#endif
 
     vec3 indirect = vec3(0.0);
     vec3 exit_color = vec3(0.0);
-    vec3 current_weight = vec3(1.0);
+    vec3 current_weight = vec3(1.0) * hit_color;
     float depth = 1.0;
 
     if (hit)
     {
-        vec3 base_color = vec3(hit_uv.xy, 0.0);//vec3(1.0);
+#if 0
+        vec3 base_color = vec3(hit_uv.xy, 0.0);
         vec2 threshold = step(vec2(0.0), abs(hit_uv.xy * 2.0 - 1.0) - 0.95);
         base_color = vec3(1.0 - min(dot(threshold, threshold), 0.9));
+#else
+        vec3 base_color = hit_color;
+#endif
 
 #if 0
         vec3 hitn = vec3(fdir);
@@ -1359,7 +1394,7 @@ void main()
 
             float next_weight = dot(previous_hitn, current_ray);
             //if (!RegionTraversal_Fixed(forg, fdir))
-            if (!RegionTraversal_Fixed(main_ctx, forg, fdir))
+            if (!RegionTraversal_Fixed(main_ctx, forg, fdir, hit_color))
             {
                 exit_color =
                     ClearSky_Irradiance(previous_hitp, current_ray)
@@ -1368,7 +1403,7 @@ void main()
                 break;
             }
 
-            current_weight *= next_weight;
+            current_weight *= next_weight * hit_color;
             previous_hitp = FixedToFloat(forg);
             previous_hitn = vec3(fdir);
         }
