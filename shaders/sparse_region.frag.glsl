@@ -459,619 +459,7 @@ bool RegionTraversal_Fixed(inout TraversalContext ctx,
     return hit;
 }
 
-vec4 RegionTraversal4(vec3 org, vec3 dir, inout vec3 payload)
-{
-#ifdef TRAVERSAL_BASE
-    TraversalContext ctx;
-    float error = 1.0;
-
-#if 1
-    bool hit = false;
-
-    {
-        int iteration_count = 0;
-        uvec3 tex_data[(STACK_SIZE+1) / 2];
-
-        ctx.depth_state = uvec3(0, stack_depth, 0);
-
-#ifdef FLOAT_CONTEXT
-        vec3 org_cache[STACK_SIZE];
-        ctx.ref_dda = InitDDAContext(org, dir, node_size);
-#endif
-
-#ifdef FIXED_CONTEXT
-        int log_node_size = int(log(node_size) / log(2));
-        ctx.dda = FixedPointDDAInit(org, dir, log_node_size);
-#endif
-
-        tex_data[0].x = 0;
-        while (true)
-        {
-            ITERATION_CONTROL_BOOL;
-            hit = false;
-            uint depth_index = ctx.depth_state.x >> 1;
-
-            if ((ctx.depth_state.x & 1) == 0)
-            {
-                while (RUN_CONDITION)
-                {
-                    ITERATION_CONTROL_BOOL;
-
-                    tex_data[depth_index].yz = TEXDATA_LOOKUP;
-                    if (tex_data[depth_index].yz != uvec2(0, 0))
-                    {
-                        hit = true;
-
-                        if (ctx.depth_state.x < stack_depth)
-                        {
-                            FLOAT_RECURSION(node_size, CHUNK_SIZE);
-                            FIXED_RECURSION(LOG_CHUNK_SIZE);
-                        }
-
-                        ++ctx.depth_state.x;
-
-                        break;
-                    }
-                    else
-                    {
-                        FLOAT_STEP;
-                        FIXED_STEP;
-                        CHECK_INTERRUPT;
-                    }
-                }
-
-                if (!hit)
-                {
-                    if (ctx.depth_state.x > 0)
-                    {
-                        --ctx.depth_state.x;
-
-                        FLOAT_RESTORE(CHUNK_SIZE);
-                        FLOAT_STEP;
-
-                        FIXED_RESTORE(LOG_CHUNK_SIZE);
-                        FIXED_STEP;
-
-                        CHECK_INTERRUPT;
-                    }
-                    else break; // no hit
-                }
-                else if (ctx.depth_state.x > stack_depth) break; // hit
-            }
-
-            else // ((ctx.depth_state.x & 1) != 0)
-            {
-                while (RUN_CONDITION)
-                {
-                    ITERATION_CONTROL_BOOL;
-
-                    uvec3 int_coords = CURRENT_VOXEL_LOOKUP;
-                    uvec2 indices = // (side_index, voxel_index)
-                        uvec2(int_coords.z / 2,
-                              int_coords.x + int_coords.y * 4 + (int_coords.z%2) * 16);
-
-                    if ((tex_data[depth_index][indices.x+1] & (1 << indices.y)) != 0)
-                    {
-                        hit = true;
-
-                        if (ctx.depth_state.x < stack_depth)
-                        {
-                            bool next_tex_missing = true;
-
-                            uint base_offset = BASE_OFFSET_LOOKUP;
-                            if (base_offset != 0xffffffff)
-                            {
-                                uint offset =
-                                    base_offset
-                                    + bitCount(
-                                        tex_data[depth_index][indices.x+1]
-                                        & ((1 << indices.y)-1))
-                                    + indices.x * bitCount(tex_data[depth_index][1]);
-
-                                tex_data[depth_index+1].x = offset;
-                                next_tex_missing =
-                                    (residency_mask[offset >> 5] >> (offset & 0x1fu) & 1u) == 0;
-                            }
-
-                            if (next_tex_missing)
-                            {
-                                ctx.depth_state.y = ctx.depth_state.x;
-                                ctx.depth_state.x = stack_depth+1;
-                                break;
-                            }
-
-                            FLOAT_RECURSION(CHUNK_SIZE, node_size);
-                            FIXED_RECURSION(log_node_size);
-                        }
-
-                        ++ctx.depth_state.x;
-
-                        break;
-                    }
-                    else
-                    {
-                        FLOAT_STEP;
-                        FIXED_STEP;
-                        CHECK_INTERRUPT;
-                    }
-                }
-
-                if (!hit)
-                {
-                    if (ctx.depth_state.x > 0)
-                    {
-                        --ctx.depth_state.x;
-
-                        FLOAT_RESTORE(node_size);
-                        FLOAT_STEP;
-
-                        FIXED_RESTORE(log_node_size);
-                        FIXED_STEP;
-
-                        CHECK_INTERRUPT;
-                    }
-                    else break; // no hit (probably an error)
-                }
-                else if (ctx.depth_state.x > stack_depth) break; // hit
-            }
-        }
-    }
-#endif
-
-    if (hit)
-    {
-        if (error != error)
-            return vec4(vec3(error), 1.0);
-
-        float t = 0.0;
-        vec3 output_value = vec3(0.0);
-
-#ifdef FIXED_CONTEXT
-        uint max_index = min(ctx.depth_state.y, stack_depth);
-        ivec3 voxel_coordinates = FixedPointDDACurrentVoxel(ctx.dda);
-        int total_log_size = ctx.dda.log_size;
-        for (uint index = 0; index < max_index; index++)
-        {
-            uint rev_index = max_index - 1 - index;
-            voxel_coordinates =
-                voxel_coordinates +
-                (FixedPointDDABackupCurrentVoxel(ctx.dda_cache[rev_index]) << total_log_size);
-
-            int log_level_size = ctx.dda_cache[rev_index].log_size;
-            total_log_size += log_level_size;
-        }
-
-        ivec3 forg = clamp(FloatToFixed(org), 0, (FIXED_PRECISION-1));
-        ivec3 fdir = ivec3(sign(dir)) * min(abs(FloatToFixed(dir)), FIXED_PRECISION-1);
-        int voxel_size = FIXED_PRECISION >> total_log_size;
-        ivec3 hitp = FixedPointDDAHitP_Base(forg, fdir, voxel_coordinates, voxel_size, -1);
-
-        ivec3 offset = abs(hitp - (voxel_coordinates * voxel_size + voxel_size / 2));
-        ivec3 normal = ivec3(
-            greaterThanEqual(offset, ivec3(max(offset.x, max(offset.y, offset.z)))));
-
-        vec3 ray = FixedToFloat(hitp - forg);
-        t = length(ray);
-        output_value = vec3(-normal * sign(fdir));
-
-#else
-
-        float level_size = 1.0;
-        for (uint index = 0; index < min(ctx.depth_state.y, stack_depth); index++)
-        {
-            float voxel_count = ((index & 1) != 0 ? CHUNK_SIZE : node_size);
-            t += BACKUP_HITT(index);
-            level_size /= voxel_count;
-        }
-
-        t += HITT;
-        output_value = HITNORMAL;
-#endif
-
 #if 0
-        vec3 chunk_coords =
-            (vec3(int_coords) + vec3(0.5)) / (CHUNK_SIZE * node_size);
-        vec3 texture_coords = TextureCoordsDDAContextSave(ctx_cache[depth-1]);
-
-        payload = texture(payloads[nonuniformEXT(current_tex - leaves_begin)],
-                          texture_coords - vec3(0.5)/node_size + chunk_coords).xyz;
-#endif
-
-        payload = vec3(1.0);
-
-        return vec4(output_value, t);
-    }
-    else
-        return vec4(vec3(0.0), -1.0);
-
-#else
-
-    int iteration_count = 0;
-
-    uint tex_index[STACK_SIZE];
-    uvec2 data[STACK_SIZE+1];
-
-    bool hit = false;
-
-#ifdef INLINE_RESULTS
-    vec3 output_value = vec3(0.0);
-    float t = 0.0;
-#endif
-
-    uint depth_bypass = stack_depth;
-
-    int depth = 0;
-    uint current_tex = 0;
-
-#ifdef FLOAT_CONTEXT
-    DDAContext ctx = InitDDAContext(org, dir, node_size);
-    DDAContextSave ctx_cache[STACK_SIZE];
-    vec3 org_cache[STACK_SIZE];
-#endif
-
-#ifdef FIXED_CONTEXT
-    int log_node_size = int(log(node_size) / log(2));
-    FixedPointDDA alt_ctx = FixedPointDDAInit(org, dir, log_node_size);
-    FixedPointDDABackup alt_cache[STACK_SIZE];
-#endif
-
-    while (true)
-    {
-        ITERATION_CONTROL;
-
-        hit = false;
-
-        if ((depth & 1) == 0)
-        {
-            while (
-#ifdef FIXED_CONTEXT
-                alt_ctx.mask.w == 1.0
-#else
-                ctx.mask.w == 1.0
-#endif
-            )
-            {
-                ITERATION_CONTROL;
-
-#ifdef FIXED_CONTEXT
-                data[depth] = texture(masks[nonuniformEXT(current_tex)],
-                                      FixedPointDDATextureCoords(alt_ctx)).xy;
-#else
-                data[depth] = texture(masks[nonuniformEXT(current_tex)],
-                                      TextureCoordsDDAContext(ctx)).xy;
-#endif
-
-                if (data[depth] != uvec2(0, 0))
-                {
-                    hit = true;
-
-                    if (depth < stack_depth)
-                    {
-                        tex_index[depth] = current_tex;
-
-#ifdef FLOAT_CONTEXT
-                        ctx_cache[depth] = SaveDDAContext(ctx);
-                        org_cache[depth] = org;
-                        org = RecursionPointDDAContext(ctx, org, dir, node_size);
-                        ctx = InitDDAContext(org, dir, CHUNK_SIZE);
-                        ctx.mask.xyz = ctx_cache[depth].mask.xyz;
-#endif
-
-#ifdef FIXED_CONTEXT
-                        alt_cache[depth] = FixedPointDDASave(alt_ctx);
-                        alt_ctx = FixedPointDDARecursion(alt_ctx, dir, LOG_CHUNK_SIZE);
-#endif
-
-                        ++depth;
-                    }
-                    else
-                    {
-#ifdef INLINE_RESULTS
-#ifdef FIXED_CONTEXT
-                        output_value = FixedPointDDAHitNormal(alt_ctx);
-#else
-                        output_value = HitNormalDDAContext(ctx);
-#endif
-
-                        payload = vec3(1.0);
-#endif
-
-                        ++depth;
-                    }
-
-                    break;
-                }
-
-#ifdef FLOAT_CONTEXT
-                StepDDAContext(ctx);
-#endif
-
-#ifdef FIXED_CONTEXT
-                FixedPointDDAStep(alt_ctx);
-#endif
-
-                CHECK_INTERRUPT;
-            }
-
-            if (!hit)
-            {
-                if (depth > 0)
-                {
-                    --depth;
-
-                    current_tex = tex_index[depth];
-
-#ifdef FLOAT_CONTEXT
-                    ctx = RestoreDDAContext(ctx_cache[depth], dir, CHUNK_SIZE);
-                    org = org_cache[depth];
-                    StepDDAContext(ctx);
-#endif
-
-#ifdef FIXED_CONTEXT
-                    alt_ctx = FixedPointDDARestore(alt_cache[depth], dir, LOG_CHUNK_SIZE);
-                    FixedPointDDAStep(alt_ctx);
-#endif
-
-                    CHECK_INTERRUPT;
-                }
-                else
-                    break;
-            }
-            else if (depth > stack_depth)
-            {
-
-#ifdef INLINE_RESULTS
-                float level_size = 1.0;
-                for (uint index = 0; index < stack_depth; index++)
-                {
-                    float voxel_count = ((index & 1) != 0 ? CHUNK_SIZE : node_size);
-
-#ifdef FIXED_CONTEXT
-                    t += FixedPointDDABackupHitT(alt_cache[index], alt_ctx.direction) * level_size;
-#else
-                    t += HitTDDAContextSave(ctx_cache[index], dir, voxel_count) * level_size;
-#endif
-
-                    level_size /= voxel_count;
-                }
-#ifdef FIXED_CONTEXT
-                t += FixedPointDDAHitT(alt_ctx) * level_size;
-#else
-                t += HitTDDAContext(ctx) * level_size;
-#endif
-#endif
-
-                break;
-            }
-        }
-        else
-        {
-            while (
-#ifdef FIXED_CONTEXT
-                alt_ctx.mask.w == 1.0
-#else
-                ctx.mask.w == 1.0
-#endif
-            )
-            {
-                ITERATION_CONTROL;
-
-#ifdef FIXED_CONTEXT
-                ivec3 int_coords = FixedPointDDACurrentVoxel(alt_ctx);
-#else
-                uvec3 int_coords = VoxelCoordsDDAContext(ctx);
-#endif
-
-                uint side_index = int_coords.z / 2;
-                uint voxel_index = int_coords.x + int_coords.y * 4 + (int_coords.z%2)*16;
-
-                if ((data[depth-1][side_index] & (1<<voxel_index)) != 0)
-                {
-                    hit = true;
-                    if (depth < stack_depth)
-                    {
-
-#ifdef FIXED_CONTEXT
-                        uint base_offset =
-                            texture(offsets[nonuniformEXT(current_tex)],
-                                    FixedPointDDABackupTextureCoords(alt_cache[depth-1])).x;
-#else
-                        uint base_offset =
-                            texture(offsets[nonuniformEXT(current_tex)],
-                                    TextureCoordsDDAContextSave(ctx_cache[depth-1])).x;
-#endif
-
-                        if (base_offset != 0xffffffff)
-                        {
-                            tex_index[depth] = current_tex;
-
-                            uint offset =
-                                bitCount(data[depth-1][side_index] & ((1<<voxel_index)-1));
-
-                            if (side_index == 1)
-                                offset += bitCount(data[depth-1][0]);
-
-                            current_tex = offset + base_offset;
-                        }
-
-                        if (base_offset == 0xffffffff
-                            || (0 == ((residency_mask[current_tex >> 5] >> (current_tex & 0x1fu)) & 1u)))
-                        {
-#ifdef INLINE_RESULTS
-#ifdef FIXED_CONTEXT
-                            output_value = FixedPointDDAHitNormal(alt_ctx);
-#else
-                            output_value = HitNormalDDAContext(ctx);
-#endif
-                            payload = vec3(1.0);
-#endif
-
-                            depth_bypass = depth;
-                            depth = stack_depth+1;
-                            break;
-                        }
-
-#ifdef FLOAT_CONTEXT
-                        ctx_cache[depth] = SaveDDAContext(ctx);
-                        org_cache[depth] = org;
-                        org = RecursionPointDDAContext(ctx, org, dir, CHUNK_SIZE);
-                        ctx = InitDDAContext(org, dir, node_size);
-                        ctx.mask.xyz = ctx_cache[depth].mask.xyz;
-#endif
-
-#ifdef FIXED_CONTEXT
-                        alt_cache[depth] = FixedPointDDASave(alt_ctx);
-                        alt_ctx = FixedPointDDARecursion(alt_ctx, dir, log_node_size);
-#endif
-
-                        ++depth;
-                    }
-                    else
-                    {
-
-#ifdef INLINE_RESULTS
-#ifdef FIXED_CONTEXT
-                        output_value = FixedPointDDAHitNormal(alt_ctx);
-#else
-                        output_value = HitNormalDDAContext(ctx);
-#endif
-
-#if 0
-                        vec3 chunk_coords =
-                            (vec3(int_coords) + vec3(0.5)) / (CHUNK_SIZE * node_size);
-                        vec3 texture_coords = TextureCoordsDDAContextSave(ctx_cache[depth-1]);
-
-                        payload = texture(payloads[nonuniformEXT(current_tex - leaves_begin)],
-                                          texture_coords - vec3(0.5)/node_size + chunk_coords).xyz;
-#endif
-
-                        payload = vec3(1.0);
-#endif
-
-                        ++depth;
-                    }
-                    break;
-                }
-
-#ifdef FLOAT_CONTEXT
-                StepDDAContext(ctx);
-#endif
-
-#ifdef FIXED_CONTEXT
-                FixedPointDDAStep(alt_ctx);
-#endif
-
-                CHECK_INTERRUPT;
-            }
-
-            if (!hit)
-            {
-                if (depth > 0)
-                {
-                    --depth;
-                    current_tex = tex_index[depth];
-
-#ifdef FLOAT_CONTEXT
-                    ctx = RestoreDDAContext(ctx_cache[depth], dir, node_size);
-                    org = org_cache[depth];
-                    StepDDAContext(ctx);
-#endif
-
-#ifdef FIXED_CONTEXT
-                    alt_ctx = FixedPointDDARestore(alt_cache[depth], dir, log_node_size);
-                    FixedPointDDAStep(alt_ctx);
-#endif
-
-                    CHECK_INTERRUPT;
-                }
-                else
-                    break;
-            }
-            else if (depth > stack_depth)
-            {
-
-#ifdef INLINE_RESULTS
-                float level_size = 1.0;
-                for (uint index = 0; index < min(depth_bypass, stack_depth); index++)
-                {
-                    float voxel_count = ((index & 1) != 0 ? CHUNK_SIZE : node_size);
-
-#ifdef FIXED_CONTEXT
-                    t += FixedPointDDABackupHitT(alt_cache[index], alt_ctx.direction) * level_size;
-#else
-                    t += HitTDDAContextSave(ctx_cache[index], dir, voxel_count) * level_size;
-#endif
-
-                    level_size /= voxel_count;
-                }
-
-#ifdef FIXED_CONTEXT
-                t += FixedPointDDAHitT(alt_ctx) * level_size;
-#else
-                t += HitTDDAContext(ctx) * level_size;
-#endif
-#endif
-
-                break;
-            }
-        }
-    }
-
-    if (hit)
-    {
-#ifndef INLINE_RESULTS
-        float t = 0.0;
-        vec3 output_value = vec3(0.0);
-
-        float level_size = 1.0;
-        for (uint index = 0; index < min(depth_bypass, stack_depth); index++)
-        {
-            float voxel_count = ((index & 1) != 0 ? CHUNK_SIZE : node_size);
-
-#ifdef FIXED_CONTEXT
-            t += FixedPointDDABackupHitT(alt_cache[index], alt_ctx.direction) * level_size;
-#else
-            t += HitTDDAContextSave(ctx_cache[index], dir, voxel_count) * level_size;
-#endif
-
-            level_size /= voxel_count;
-        }
-
-#ifdef FIXED_CONTEXT
-        t += FixedPointDDAHitT(alt_ctx) * level_size;
-        output_value = FixedPointDDAHitNormal(alt_ctx);
-#else
-        t += HitTDDAContext(ctx) * level_size;
-        output_value = HitNormalDDAContext(ctx);
-#endif
-
-#if 0
-        vec3 chunk_coords =
-            (vec3(int_coords) + vec3(0.5)) / (CHUNK_SIZE * node_size);
-        vec3 texture_coords = TextureCoordsDDAContextSave(ctx_cache[depth-1]);
-
-        payload = texture(payloads[nonuniformEXT(current_tex - leaves_begin)],
-                          texture_coords - vec3(0.5)/node_size + chunk_coords).xyz;
-#endif
-
-        payload = vec3(1.0);
-#endif
-
-        return vec4(output_value, t);
-    }
-    else
-    {
-#ifdef FIXED_CONTEXT
-        return vec4(vec3(0.0), -1.0);
-        //return vec4((FixedPointDDAHitNormal(alt_ctx) * 0.5 + vec3(0.5)) * 0.1, -1.0);
-#else
-        return vec4(vec3(0.0), -1.0);
-        //return vec4((HitNormalDDAContext(ctx) * 0.5 + vec3(0.5)) * 0.1, -1.0);
-#endif
-    }
-#endif
-}
-
 vec3 CircleIntersection(float radius, float org_height, float ray_polar)
 {
     float b = org_height * ray_polar;
@@ -1205,6 +593,7 @@ vec3 ClearSky_Direct_Ray(vec3 position)
 
     return transmittance * sun_intensity;
 }
+#endif
 
 vec2 WorldToSkybox(vec3 dir)
 {
@@ -1238,17 +627,22 @@ vec3 ClearSky_Irradiance(vec3 position, vec3 direction)
     if (dot(direction, light_dir) > cos(0.015)
         && direction.y > 0.0)
     {
+        irradiance += ClearSky_Direct_LUT(position);
+#if 0
         if (precomputed_sky != 0)
             irradiance += ClearSky_Direct_LUT(position);
         else
             irradiance += ClearSky_Direct_Ray(position);
+#endif
     }
 
+    irradiance += ClearSky_Inscattering_LUT(position, direction);
+#if 0
     if (precomputed_sky != 0)
         irradiance += ClearSky_Inscattering_LUT(position, direction);
     else
         irradiance += ClearSky_Inscattering_Ray(position, direction);
-
+#endif
 
     return irradiance;
 }
@@ -1330,13 +724,12 @@ void main()
     vec3 base_color = vec3(0.0);
     vec3 org = root_org;
 
-#if 1
     TraversalContext main_ctx;
 
     ivec3 forg = FixedPointDDARayOrigin(org);
     ivec3 fdir = FixedPointDDARayDirection(dir);
     ivec3 light_fdir = FixedPointDDARayDirection(light_dir);
-    //bool hit = RegionTraversal_Fixed(forg, fdir);
+
 #if 0
     vec2 hit_uv;
     bool hit = RegionTraversal_Fixed(main_ctx, forg, fdir, hit_uv);
@@ -1352,21 +745,13 @@ void main()
 
     if (hit)
     {
+
 #if 0
         vec3 base_color = vec3(hit_uv.xy, 0.0);
         vec2 threshold = step(vec2(0.0), abs(hit_uv.xy * 2.0 - 1.0) - 0.95);
         base_color = vec3(1.0 - min(dot(threshold, threshold), 0.9));
 #else
         vec3 base_color = hit_color;
-#endif
-
-#if 0
-        vec3 hitn = vec3(fdir);
-        vec3 hitp = FixedToFloat(forg);
-        fdir = light_fdir;
-        float shadow = RegionTraversal_Fixed(forg, fdir) ? 0.0 : 1.0;
-        vec3 diffuse = max(0.0, dot(light_dir, hitn)) * ClearSky_Irradiance(hitp, light_dir);
-        color.xyz = base_color * (shadow.xxx * diffuse);
 #endif
 
         vec3 previous_hitp = FixedToFloat(forg);
@@ -1380,8 +765,6 @@ void main()
                 TraversalContext light_ctx;
                 ivec3 direct_org = forg;
                 ivec3 direct_dir = light_fdir;
-                //if (!RegionTraversal_Fixed(direct_org, direct_dir))
-                //if (!RegionTraversal_Fixed(light_ctx, direct_org, direct_dir))
                 if (!RegionTraversal_Query(light_ctx, forg, light_fdir))
                     indirect += max(0.0, dot(previous_hitn, light_dir))
                         * current_weight
@@ -1406,6 +789,9 @@ void main()
             current_weight *= next_weight * hit_color;
             previous_hitp = FixedToFloat(forg);
             previous_hitn = vec3(fdir);
+
+            if (dot(current_weight, current_weight) < 0.00001)
+                break;
         }
 
         color.xyz = base_color * (indirect + exit_color);
@@ -1416,134 +802,5 @@ void main()
     }
 
     gl_FragDepth = depth + entry_depth;
-
-#endif
-
-#if 0
-    vec4 trav = RegionTraversal4(org, dir, base_color);
-    vec3 payload = base_color;
-
-#if 0
-    color.xyz = payload - trav.xyz;
-    color.w = 1.0;
-    return;
-#endif
-
-    if (trav.w >= 0.0)
-    {
-        float frag_depth = trav.w + entry_depth;
-
-#if 0
-        color.xyz = frag_depth.xxx;
-        //color.xyz = trav.xyz * 0.5 + vec3(0.5);
-        color.w = 1.0;
-        return;
-
-#else
-        float fog = exp(-frag_depth * 10.0);
-
-        vec3 hitp = org + dir*trav.w;
-        float shadow = 0.0;
-        vec3 diffuse = vec3(0.0);
-
-        vec3 indirect = vec3(0.0);
-        vec3 exit_color = vec3(0.0);
-        vec3 avg_dir = vec3(0.0);
-        float avg_t = 0.0;
-        if (display_mode == 0.0)
-        {
-            shadow = RegionTraversal4(hitp + light_dir*0.0001, light_dir, payload).w >= 0.0 ? 0.0 : 1.0;
-            diffuse = max(0.0, dot(light_dir, trav.xyz)) *
-                ClearSky_Irradiance(hitp, light_dir);
-        }
-        else
-        {
-            vec4 previous_hit = trav;
-            vec3 previous_org = org;
-            vec3 previous_dir = dir;
-            vec3 current_weight = vec3(1.0) * payload;
-
-#if 1
-            for (uint sample_index = 0; sample_index < SAMPLE_COUNT; ++sample_index)
-            {
-                vec3 previous_hitp = previous_org + previous_dir*previous_hit.w;
-                vec3 current_org = previous_hitp + previous_hit.xyz*0.0001;
-
-                if (dot(previous_hit.xyz, light_dir) > 0.0)
-                {
-                    vec3 dummy = vec3(0.0);
-                    float sample_t = RegionTraversal4(current_org + light_dir*0.0001, light_dir, dummy).w;
-                    if (sample_t < 0.0)
-                    {
-                        indirect += max(0.0, dot(previous_hit.xyz, light_dir))
-                            * current_weight
-                            * ClearSky_Irradiance(current_org, light_dir);
-                    }
-                }
-
-                vec2 owen_sample = OwenPlastic(
-                    pixelCount * SAMPLE_COUNT * sample_offset +
-                    pixelID * SAMPLE_COUNT + sample_index, 0);
-
-                float sin_theta = sqrt(1.0 - owen_sample.x*owen_sample.x);
-                float phi = owen_sample.y * 3.14159265 * 2.0;
-                vec3 ts_sample = vec3(
-                    cos(phi) * sin_theta,
-                    sin(phi) * sin_theta,
-                    owen_sample.x
-                );
-
-                mat3 tb_mat = genTB(previous_hit.xyz);
-                vec3 current_ray = normalize(tb_mat * ts_sample);
-
-                vec3 next_payload = vec3(0.0);
-                vec4 current_hit = RegionTraversal4(current_org, current_ray, next_payload);
-                // equivalent to dot(previous_hit.xyz, current_ray)
-                float next_weight = ts_sample.z; // dot(previous_hit.xyz, current_ray)
-                if (current_hit.w < 0.0)
-                {
-                    exit_color =
-                        ClearSky_Irradiance(current_org, current_ray)
-                        * current_weight
-                        * next_weight;
-                    break;
-                }
-
-                payload = next_payload;
-                current_weight *= next_weight * payload;
-                previous_org = current_org;
-                previous_dir = current_ray;
-                previous_hit = current_hit;
-            }
-
-#else
-#endif
-
-        }
-
-        //color.xyz = vec3(mix(shadow.xxx * diffuse + indirect.xxx * indirect_contribution, vec3(0.3, 0.5, 0.5), (1.0 - fog).xxx));
-        if (display_mode < 2.0)
-            color.xyz = base_color * (shadow.xxx * diffuse) + indirect + exit_color;
-#if 0
-        else if (display_mode == 2.0)
-            color.xyz = avg_t.xxx/16.0;
-        else if (display_mode == 3.0)
-            color.xyz = dot(trav.xyz, light_dir).xxx;
-        else if (display_mode == 4.0)
-            color.xyz = avg_dir * 0.5 + vec3(0.5);
-#endif
-
-        //color.xyz *= light_dir * 0.25 + vec3(1.5);
-        //color.x = shadow * diffuse;
-        //color.y = 1.0 - step(indirect * indirect_contribution, 0.0);
-        //color.z = 0.0;
-        //color.xyz = indirect.xxx * indirect_contribution;
-#endif
-    }
-    else
-        color.xyz = ClearSky_Irradiance(org, dir);
-#endif
-
-
     color.w = 1.0;
 }
