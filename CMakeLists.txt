@@ -13,7 +13,13 @@ add_library(vktk STATIC vktk.cc)
 target_link_libraries(vktk PUBLIC Vulkan::Vulkan PRIVATE Vulkan::shaderc_combined)
 set_property(TARGET vktk PROPERTY CXX_STANDARD 20)
 
+option(VOXTK_DENSE_CHILDREN_ARRAY "" OFF)
+
 add_library(sillon MODULE engine.cc _glyphs.cc _icosphere.cc _voxels.cc _editor.cc)
+
+if (VOXTK_DENSE_CHILDREN_ARRAY)
+  target_compile_definitions(sillon PRIVATE DENSE_CHILDREN_ARRAY)
+endif()
 
 set(SHADER_SOURCES
   shaders/sparse_region.frag.glsl
