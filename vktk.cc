@@ -2542,6 +2542,12 @@ DispatchContext::ResetDynamicRuntime(bind::PNextMap const& _pNext_map)
                 void* pnext_begin = nullptr;
 
                 VkDescriptorSetVariableDescriptorCountAllocateInfo desc_count_alloc;
+
+                // VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT
+                // is only legal on the binding with the highest index, last one in our lists
+                if (!dispatch_stage->binding_groups[group_index].bindings.empty()
+                    && (dispatch_stage->binding_groups[group_index].bindings.back().flags &
+                        VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT) != 0)
                 {
                     auto group_pnext_it = std::find_if(
                         stage_pnexts.begin(), stage_pnexts.end(),
@@ -2559,6 +2565,15 @@ DispatchContext::ResetDynamicRuntime(bind::PNextMap const& _pNext_map)
                             : VkDescriptorSetVariableDescriptorCountAllocateInfo{};
                         desc_count_alloc.pNext = nullptr;
                         pnext_begin = desc_count_alloc_ptr ? &desc_count_alloc : nullptr;
+                    }
+
+                    else
+                    {
+                        desc_count_alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO;
+                        desc_count_alloc.pNext = nullptr;
+                        desc_count_alloc.descriptorSetCount = 0;
+                        desc_count_alloc.pDescriptorCounts = nullptr;
+                        pnext_begin = &desc_count_alloc;
                     }
                 }
 
