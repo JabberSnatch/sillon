@@ -47,6 +47,12 @@ static char const* kDeviceExtensions[] = {
 static std::uint32_t const kDeviceExtCount =
     sizeof(kDeviceExtensions) / sizeof(kDeviceExtensions[0]);
 
+bool VkFormatIsDepth(VkFormat format)
+{
+    return format >= VK_FORMAT_D16_UNORM
+        && format < VK_FORMAT_BC1_RGB_UNORM_BLOCK;
+}
+
 } // namespace
 
 namespace vktk
@@ -961,9 +967,7 @@ VkRenderPass Context::CreateRenderPass(std::vector<RenderPassAttachment> const& 
 {
     auto it = std::find_if(_attachments.begin(), _attachments.end(),
                            [](RenderPassAttachment const& attachment) {
-                               return (
-                                   attachment.format >= VK_FORMAT_D16_UNORM
-                                   && attachment.format < VK_FORMAT_BC1_RGB_UNORM_BLOCK);
+                               return VkFormatIsDepth(attachment.format);
                            });
 
     bool has_depth = (it != _attachments.end());
@@ -3129,9 +3133,19 @@ DispatchContext::ScopeOpenPipelines()
             std::vector<vktk::Context::BlendState> default_blend_states = {};
             if (stage->graphics.blend_states.empty())
             {
-                default_blend_states.resize(parent_pass->graphics.attachments.size());
-                for (vktk::Context::BlendState state : default_blend_states)
-                    state.blend_enable = VK_FALSE;
+                default_blend_states.reserve(parent_pass->graphics.attachments.size());
+
+                for (layout::RenderAttachment const& attachment
+                         : parent_pass->graphics.attachments)
+                {
+                    if (VkFormatIsDepth(attachment.format))
+                        continue;
+
+                    default_blend_states.push_back(vktk::Context::BlendState{
+                        VK_FALSE, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD
+                    });
+                }
+
                 blend_states = &default_blend_states;
             }
 
@@ -3509,13 +3523,24 @@ void
 DispatchContext::BindSwapchain(dstk::Registry::Node _node,
                                vktk::Swapchain const& _swapchain)
 {
+    layout::DispatchPass const& pass = *registry.ComponentLookup<layout::DispatchPass>(_node);
+    bool has_depth = std::find_if(pass.graphics.attachments.begin(),
+                                  pass.graphics.attachments.end(),
+                                  [](layout::RenderAttachment const& attachment) {
+                                      return VkFormatIsDepth(attachment.format);
+                                  }) != pass.graphics.attachments.end();
+
     std::vector<bind::FramebufferDesc> attachments = {};
 
     for (uint32_t index = 0u; index < (uint32_t)_swapchain.framebuffers.size(); ++index)
     {
+        std::vector<VkImageView> views = has_depth
+            ? std::vector<VkImageView>{ _swapchain.views[index*2], _swapchain.views[index*2 + 1] }
+            : std::vector<VkImageView>{ _swapchain.views[index*2] };
+
         attachments.push_back({
             { _swapchain.size.width, _swapchain.size.height },
-            { _swapchain.views[index*2], _swapchain.views[index*2 + 1] }
+            views
         });
     }
 

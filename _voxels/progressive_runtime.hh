@@ -639,7 +639,8 @@ vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry)
             .attachments = {
                 {
                     VK_IMAGE_TYPE_2D, VK_FORMAT_B8G8R8A8_SRGB,
-                    numtk::vec4f::Constant(0.f), VK_ATTACHMENT_LOAD_OP_LOAD
+                    numtk::vec4f::Constant(0.f), VK_ATTACHMENT_LOAD_OP_LOAD,
+                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                 },
             }
         }
@@ -723,7 +724,8 @@ vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry)
             .attachments = {
                 {
                     VK_IMAGE_TYPE_2D, VK_FORMAT_B8G8R8A8_SRGB,
-                    numtk::vec4f::Constant(0.f), VK_ATTACHMENT_LOAD_OP_LOAD
+                    numtk::vec4f::Constant(0.f), VK_ATTACHMENT_LOAD_OP_LOAD,
+                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                 },
                 {
                     VK_IMAGE_TYPE_2D, VK_FORMAT_D32_SFLOAT,
