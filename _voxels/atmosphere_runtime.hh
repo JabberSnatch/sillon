@@ -166,7 +166,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
 
     {
         _context.BindAttachments(
-            _context.graph["MsPass"], _args.transmittance_size.cast<uint32_t>(),
+            _context.graph["MsPass"], _args.multi_scattering_size.cast<uint32_t>(),
             { _args.multi_scattering_texture.view }
         );
 
