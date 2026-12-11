@@ -27,6 +27,18 @@
 namespace
 {
 
+static char const* kValidationLayers[] = {
+#if 0
+#ifndef _NDEBUG
+    "VK_LAYER_KHRONOS_validation",
+#endif
+#endif
+
+    ""
+};
+static std::uint32_t const kValidationLayerCount =
+    (sizeof(kValidationLayers) / sizeof(kValidationLayers[0])) - 1;
+
 static char const* kInstanceExtensions[] = {
     "VK_KHR_surface",
 #ifdef _WIN32
@@ -36,13 +48,21 @@ static char const* kInstanceExtensions[] = {
 #ifdef __unix__
     "VK_KHR_xlib_surface",
 #endif
+
+#ifndef _NDEBUG
+    "VK_EXT_debug_utils",
+#endif
 };
 static std::uint32_t const kInstanceExtCount =
     sizeof(kInstanceExtensions) / sizeof(kInstanceExtensions[0]);
 
 static char const* kDeviceExtensions[] = {
     "VK_KHR_swapchain",
-    "VK_EXT_scalar_block_layout"
+    "VK_EXT_scalar_block_layout",
+
+#ifndef _NDEBUG
+    "VK_EXT_device_address_binding_report",
+#endif
 };
 static std::uint32_t const kDeviceExtCount =
     sizeof(kDeviceExtensions) / sizeof(kDeviceExtensions[0]);
@@ -53,6 +73,26 @@ bool VkFormatIsDepth(VkFormat format)
         && format < VK_FORMAT_BC1_RGB_UNORM_BLOCK;
 }
 
+VkBool32 DebugUtilsMessageProcessor(
+    VkDebugUtilsMessageSeverityFlagBitsEXT      messageSeverity,
+    VkDebugUtilsMessageTypeFlagsEXT             messageTypes,
+    const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
+    void*                                       pUserData)
+{
+    std::cout << "[Vulkan] ";
+
+    if (pCallbackData->pMessageIdName &&
+        !!(messageTypes & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT))
+        std::cout << "[" << pCallbackData->pMessageIdName << "]" << std::endl;
+
+    if (pCallbackData->pMessage)
+        std::cout << pCallbackData->pMessage << std::endl;
+    else
+        std::cout << "No contents." << std::endl;
+
+    return VK_FALSE;
+}
+
 } // namespace
 
 namespace vktk
@@ -60,6 +100,24 @@ namespace vktk
 
 Context::Context(uint64_t _hinstance, uint64_t _hwindow)
 {
+#ifndef _NDEBUG
+        VkDebugUtilsMessengerCreateInfoEXT debug_utils_info{};
+        debug_utils_info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+        debug_utils_info.pNext = nullptr;
+        debug_utils_info.flags = 0;
+        debug_utils_info.messageSeverity =
+            VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+        debug_utils_info.messageType =
+            VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+        debug_utils_info.pfnUserCallback = &DebugUtilsMessageProcessor;
+        debug_utils_info.pUserData = nullptr;
+#endif
+
     {
         VkApplicationInfo app_info{};
         app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -75,19 +133,29 @@ Context::Context(uint64_t _hinstance, uint64_t _hwindow)
         instance_info.pNext = nullptr;
         instance_info.flags = 0;
         instance_info.pApplicationInfo = &app_info;
-        instance_info.enabledLayerCount = 0;
-        instance_info.ppEnabledLayerNames = nullptr;
+        instance_info.enabledLayerCount = kValidationLayerCount;
+        instance_info.ppEnabledLayerNames = kValidationLayerCount ? kValidationLayers : nullptr;
         instance_info.enabledExtensionCount = kInstanceExtCount;
         instance_info.ppEnabledExtensionNames = kInstanceExtensions;
+
+#ifndef _NDEBUG
+        VkDebugUtilsMessengerCreateInfoEXT instance_debug_utils = debug_utils_info;
+        instance_debug_utils.pNext = instance_info.pNext;
+        instance_info.pNext = &instance_debug_utils;
+#endif
 
         CHECKCALL(vkCreateInstance, &instance_info, nullptr, &instance);
     }
 
     #define INSTANCE instance
     #define TABLE fp
-    kRequiredInstanceProcs(GetInstanceProcAddress_XMacro)
+    kRequiredInstanceProcs(GetInstanceProcAddress_XMacro);
     #undef INSTANCE
     #undef TABLE
+
+#ifndef _NDEBUG
+    fp.CreateDebugUtilsMessengerEXT(instance, &debug_utils_info, nullptr, &debug_messenger);
+#endif
 
     {
         uint32_t dev_count = 0u;
@@ -277,6 +345,10 @@ Context::~Context()
 
 #if defined(_WIN32) || defined(__unix__)
     vkDestroySurfaceKHR(instance, surface, nullptr);
+#endif
+
+#ifndef _NDEBUG
+    fp.DestroyDebugUtilsMessengerEXT(instance, debug_messenger, nullptr);
 #endif
 
     vkDestroyCommandPool(device, present_queue.command_pool, nullptr);

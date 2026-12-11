@@ -50,6 +50,8 @@
     x(GetPhysicalDeviceSurfaceCapabilitiesKHR)  \
     x(GetPhysicalDeviceSurfaceFormatsKHR)       \
     x(GetPhysicalDeviceSurfaceSupportKHR)       \
+    x(CreateDebugUtilsMessengerEXT)             \
+    x(DestroyDebugUtilsMessengerEXT)            \
 
 #define kRequiredDeviceProcs(x)                 \
     x(CreateSwapchainKHR)                       \
@@ -468,6 +470,9 @@ struct Context
 
     FPTable fp = {};
 
+#ifndef _NDEBUG
+    VkDebugUtilsMessengerEXT debug_messenger = {};
+#endif
     VkInstance instance = {};
     VkPhysicalDevice physical_device = {};
     VkPhysicalDeviceMemoryProperties memory_properties = {};
