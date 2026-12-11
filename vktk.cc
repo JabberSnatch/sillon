@@ -3013,6 +3013,11 @@ DispatchContext::ScopeOpenDescriptorPools()
         if (!stage)
             return;
 
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeOpen DescriptorPools "
+                  << node_graph->name_lookup[node] << std::endl;
+
         std::vector<vktk::DynamicDescriptorPool>& pools =
             registry.ComponentRequest<std::vector<vktk::DynamicDescriptorPool>>(node);
 
@@ -3041,6 +3046,11 @@ DispatchContext::ScopeCloseDescriptorPools()
         if (!stage)
             return;
 
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeClose DescriptorPools "
+                  << node_graph->name_lookup[node] << std::endl;
+
         std::vector<vktk::DynamicDescriptorPool>& pools =
             *registry.ComponentLookup<std::vector<vktk::DynamicDescriptorPool>>(node);
 
@@ -3059,6 +3069,11 @@ DispatchContext::ScopeOpenPipelineLayouts()
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return;
+
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeOpen PipelineLayouts "
+                  << node_graph->name_lookup[node] << std::endl;
 
         std::vector<vktk::DynamicDescriptorPool> const& pools =
             *registry.ComponentLookup<std::vector<vktk::DynamicDescriptorPool>>(node);
@@ -3099,6 +3114,11 @@ DispatchContext::ScopeClosePipelineLayouts()
         if (!stage)
             return;
 
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeClose PipelineLayouts "
+                  << node_graph->name_lookup[node] << std::endl;
+
         VkPipelineLayout* pipeline_layout = registry.ComponentLookup<VkPipelineLayout>(node);
         vkDestroyPipelineLayout(vulkan.device, *pipeline_layout, nullptr);
         registry.ComponentErase(node, pipeline_layout);
@@ -3116,6 +3136,11 @@ DispatchContext::ScopeOpenRenderPasses(VkFormat _dynamic_format)
 
         if (pass->mode != layout::DispatchMode_Graphics)
             return;
+
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeOpen RenderPass "
+                  << node_graph->name_lookup[node] << std::endl;
 
         registry.BindComponent(
             node,
@@ -3140,6 +3165,11 @@ DispatchContext::ScopeCloseRenderPasses()
         if (!render_pass)
             return;
 
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeClose RenderPass "
+                  << node_graph->name_lookup[node] << std::endl;
+
         vkDestroyRenderPass(vulkan.device, *render_pass, nullptr);
         registry.ComponentErase(node, render_pass);
     });
@@ -3153,6 +3183,11 @@ DispatchContext::ScopeOpenPipelines()
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return;
+
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeOpen Pipeline "
+                  << node_graph->name_lookup[node] << std::endl;
 
         dstk::Registry::Node parent_pass_node = dstk::FreeList::kInvalidIndex;
         layout::DispatchPass const* parent_pass = nullptr;
@@ -3252,6 +3287,11 @@ DispatchContext::ScopeClosePipelines()
         if (!pipeline)
             return;
 
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeClose Pipeline "
+                  << node_graph->name_lookup[node] << std::endl;
+
         vkDestroyPipeline(vulkan.device, *pipeline, nullptr);
         registry.ComponentErase(node, pipeline);
     });
@@ -3266,6 +3306,11 @@ DispatchContext::ScopeOpenFramebuffers(uint32_t index)
             registry.ComponentLookup<std::vector<bind::FramebufferDesc>>(node);
         if (!desc)
             return;
+
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeOpen Framebuffer "
+                  << node_graph->name_lookup[node] << std::endl;
 
         VkRenderPass render_pass = *registry.ComponentLookup<VkRenderPass>(node);
 
@@ -3289,6 +3334,11 @@ DispatchContext::ScopeCloseFramebuffers(uint32_t index)
             registry.ComponentLookup<std::vector<VkFramebuffer>>(node, index);
         if (!framebuffers)
             return;
+
+        layout::DispatchGraph::Data const* node_graph =
+            *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
+        std::cout << "[vkrg] " "ScopeClose Framebuffer "
+                  << node_graph->name_lookup[node] << std::endl;
 
         for (VkFramebuffer framebuffer : *framebuffers)
             vkDestroyFramebuffer(vulkan.device, framebuffer, nullptr);
