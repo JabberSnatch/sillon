@@ -54,7 +54,7 @@ struct Impl
 dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
-    runtime.vulkan = _vulkan;
+    //runtime.vulkan = _vulkan;
     runtime.registry = _registry;
     runtime.graph = RenderGraph(*_registry);
     runtime.impl = new Impl{};
@@ -83,25 +83,31 @@ dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
         runtime.graph.BindSubgraph(node, &component->graph);
     }
 
-    runtime.Destroy = [](dispatch_runtime_t& _rt){
-        ((Impl*)_rt.impl)->Destroy(_rt.Context());
+    runtime.Destroy = [](dispatch_runtime_t& _rt, vktk::Context* _vulkan){
+        ((Impl*)_rt.impl)->Destroy(_rt.Context(_vulkan));
         delete (Impl*)_rt.impl;
     };
 
-    runtime.OnModuleScopeOpen = [](dispatch_runtime_t& _rt){
-        ((Impl*)_rt.impl)->OnModuleScopeOpen(_rt.Context());
+    runtime.OnModuleScopeOpen = [](dispatch_runtime_t& _rt, vktk::Context* _vulkan){
+        ((Impl*)_rt.impl)->OnModuleScopeOpen(_rt.Context(_vulkan));
     };
 
-    runtime.OnSwapchainScopeOpen = [](dispatch_runtime_t& _rt, vktk::Swapchain const& _swapchain){
-        ((Impl*)_rt.impl)->OnSwapchainScopeOpen(_rt.Context(), _swapchain);
+    runtime.OnSwapchainScopeOpen = [](dispatch_runtime_t& _rt,
+                                      vktk::Context* _vulkan,
+                                      vktk::Swapchain const& _swapchain){
+        ((Impl*)_rt.impl)->OnSwapchainScopeOpen(_rt.Context(_vulkan), _swapchain);
     };
 
-    runtime.UpdateBindings = [](dispatch_runtime_t& _rt, dispatch_runtime_t::args_t _args){
-        ((Impl*)_rt.impl)->UpdateBindings(_rt.Context(), *(Args const*)_args);
+    runtime.UpdateBindings = [](dispatch_runtime_t& _rt,
+                                vktk::Context* _vulkan,
+                                dispatch_runtime_t::args_t _args){
+        ((Impl*)_rt.impl)->UpdateBindings(_rt.Context(_vulkan), *(Args const*)_args);
     };
 
-    runtime.PostSubmit = [](dispatch_runtime_t& _rt, VkFence _fence){
-        ((Impl*)_rt.impl)->PostSubmit(_rt.Context(), _fence);
+    runtime.PostSubmit = [](dispatch_runtime_t& _rt,
+                            vktk::Context* _vulkan,
+                            VkFence _fence){
+        ((Impl*)_rt.impl)->PostSubmit(_rt.Context(_vulkan), _fence);
     };
 
     return runtime;
@@ -120,7 +126,7 @@ void Impl::Destroy(vkrg::runtime::DispatchContext _context)
             dispatch_runtime_t* runtime =
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->Destroy)
-                runtime->Destroy(*runtime);
+                runtime->Destroy(*runtime, &_context.vulkan);
         });
 }
 
@@ -150,12 +156,12 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
             dispatch_runtime_t* runtime =
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnModuleScopeOpen)
-                runtime->OnModuleScopeOpen(*runtime);
+                runtime->OnModuleScopeOpen(*runtime, &_context.vulkan);
         });
 }
 
 void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
-                           vktk::Swapchain const& _swapchain)
+                                vktk::Swapchain const& _swapchain)
 {
     _context.ClearFramebufferRuntime();
     _context.GenerateFramebufferRuntime(_swapchain.format);
@@ -280,7 +286,7 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
             dispatch_runtime_t* runtime =
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnSwapchainScopeOpen)
-                runtime->OnSwapchainScopeOpen(*runtime, _swapchain);
+                runtime->OnSwapchainScopeOpen(*runtime, &_context.vulkan, _swapchain);
         });
 }
 
@@ -291,21 +297,21 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         dispatch_runtime_t& runtime =
             *_context.registry.ComponentLookup<dispatch_runtime_t>(
                 _context.graph["FramebufferDispatch"]);
-        runtime.UpdateBindings(runtime, &_args.voxel_field);
+        runtime.UpdateBindings(runtime, &_context.vulkan, &_args.voxel_field);
     }
 
     {
         dispatch_runtime_t& runtime =
             *_context.registry.ComponentLookup<dispatch_runtime_t>(
                 _context.graph["FramebufferScreenSpace"]["GUISubpass"]);
-        runtime.UpdateBindings(runtime, &_args.gui);
+        runtime.UpdateBindings(runtime, &_context.vulkan, &_args.gui);
     }
 
     {
         dispatch_runtime_t& runtime =
             *_context.registry.ComponentLookup<dispatch_runtime_t>(
                 _context.graph["AtmosphereDispatch"]);
-        runtime.UpdateBindings(runtime, &_args.atmosphere);
+        runtime.UpdateBindings(runtime, &_context.vulkan, &_args.atmosphere);
     }
 
     numtk::bounds2u scissor{ { 0, 0 },
@@ -385,7 +391,7 @@ void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
             dispatch_runtime_t* runtime =
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->PostSubmit)
-                runtime->PostSubmit(*runtime, _fence);
+                runtime->PostSubmit(*runtime, &_context.vulkan, _fence);
         });
 }
 
