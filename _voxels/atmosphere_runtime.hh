@@ -21,7 +21,7 @@ struct Args
     float altitude;
 };
 
-dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry);
+dispatch_runtime_t Create(dstk::Registry* _registry);
 
 } // namespace atmosphere_runtime
 
@@ -63,10 +63,9 @@ struct Impl
                     VkFence _fence);
 };
 
-dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
+dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
-    //runtime.vulkan = _vulkan;
     runtime.registry = _registry;
     runtime.graph = RenderGraph(*_registry);
     runtime.impl = new Impl{};

@@ -13,7 +13,7 @@ struct Args
     numtk::vec2f framebuffer_size;
 };
 
-dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry);
+dispatch_runtime_t Create(dstk::Registry* _registry);
 
 } // namespace gui_runtime
 
@@ -52,10 +52,9 @@ struct Impl
                     VkFence _fence);
 };
 
-dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
+dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
-    //runtime.vulkan = _vulkan;
     runtime.registry = _registry;
     runtime.graph = RenderGraph(*_registry);
     runtime.impl = new Impl{};

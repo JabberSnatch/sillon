@@ -1010,7 +1010,7 @@ void ConstantResources(void* _pstate, vktk::Context* _vulkan)
     voxel_state_t* _state = (voxel_state_t*)_pstate;
     _state->gui_context = guitk::CreateContext();
 
-    _state->progressive_runtime = progressive_runtime::Create(_vulkan, &_state->core_registry);
+    _state->progressive_runtime = progressive_runtime::Create(&_state->core_registry);
 
 #if 1
 

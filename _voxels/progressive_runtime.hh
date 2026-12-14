@@ -23,7 +23,7 @@ struct Args
     uint32_t tonemapping;
 };
 
-dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry);
+dispatch_runtime_t Create(dstk::Registry* _registry);
 
 vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
@@ -51,10 +51,9 @@ struct Impl
                     VkFence _fence);
 };
 
-dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
+dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
-    //runtime.vulkan = _vulkan;
     runtime.registry = _registry;
     runtime.graph = RenderGraph(*_registry);
     runtime.impl = new Impl{};
@@ -63,7 +62,7 @@ dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
         dstk::Registry::Node node = runtime.graph["FramebufferDispatch"];
         dispatch_runtime_t* component = _registry->BindComponent(
             node,
-            voxel_field_runtime::Create(_vulkan, _registry));
+            voxel_field_runtime::Create(_registry));
         runtime.graph.BindSubgraph(node, &component->graph);
     }
 
@@ -71,7 +70,7 @@ dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
         dstk::Registry::Node node = runtime.graph["FramebufferScreenSpace"]["GUISubpass"];
         dispatch_runtime_t* component = _registry->BindComponent(
             node,
-            gui_runtime::Create(_vulkan, _registry));
+            gui_runtime::Create(_registry));
         runtime.graph.BindSubgraph(node, &component->graph);
     }
 
@@ -79,7 +78,7 @@ dispatch_runtime_t Create(vktk::Context* _vulkan, dstk::Registry* _registry)
         dstk::Registry::Node node = runtime.graph["AtmosphereDispatch"];
         dispatch_runtime_t* component = _registry->BindComponent(
             node,
-            atmosphere_runtime::Create(_vulkan, _registry));
+            atmosphere_runtime::Create(_registry));
         runtime.graph.BindSubgraph(node, &component->graph);
     }
 

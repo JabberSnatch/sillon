@@ -37,7 +37,6 @@ struct dispatch_runtime_t
     }
 
     vkrg::layout::DispatchGraph graph;
-    //vktk::Context* vulkan;
     dstk::Registry* registry;
     uint32_t dispatch_index = 0;
     impl_t impl;
