@@ -2496,42 +2496,6 @@ DispatchContext::ClearFramebufferRuntime()
 {
     ScopeClosePipelines();
     ScopeCloseRenderPasses();
-
-#if 0
-    graph.DepthFirstTraversal([this](uint32_t, dstk::Registry::Node node) {
-        auto const* dispatch_pass = registry.ComponentLookup<layout::DispatchPass>(node);
-        auto const* dispatch_stage = registry.ComponentLookup<layout::DispatchStage>(node);
-
-        if (dispatch_pass
-            && dispatch_pass->mode == layout::DispatchMode_Graphics)
-        {
-            auto* render_pass = registry.ComponentLookup<VkRenderPass>(node);
-            if (render_pass)
-            {
-                vkDestroyRenderPass(vulkan.device, *render_pass, nullptr);
-                registry.ComponentErase(node, render_pass);
-            }
-
-            auto* framebuffers = registry.ComponentLookup<std::vector<VkFramebuffer>>(node);
-            if (framebuffers)
-            {
-                for (VkFramebuffer framebuffer : *framebuffers)
-                    vkDestroyFramebuffer(vulkan.device, framebuffer, nullptr);
-                registry.ComponentErase(node, framebuffers);
-            }
-        }
-
-        if (dispatch_stage)
-        {
-            auto* pipeline = registry.ComponentLookup<VkPipeline>(node);
-            if (pipeline)
-            {
-                vkDestroyPipeline(vulkan.device, *pipeline, nullptr);
-                registry.ComponentErase(node, pipeline);
-            }
-        }
-    });
-#endif
 }
 
 void
@@ -2559,6 +2523,8 @@ DispatchContext::ClearDynamicRuntime()
 
             registry.ComponentErase(node, stage_dynamic);
         }
+
+        return true;
     });
 }
 
@@ -2662,6 +2628,8 @@ DispatchContext::ResetDynamicRuntime(bind::PNextMap const& _pNext_map)
 
             registry.BindComponent(node, stage_dynamic);
         }
+
+        return true;
     });
 }
 
@@ -2709,7 +2677,7 @@ DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
                 auto const* dispatch_stage = registry.ComponentLookup<layout::DispatchStage>(node);
                 auto const* stage_barriers = registry.ComponentLookup<bind::StageBarriers>(node);
                 if (!dispatch_stage || !stage_barriers)
-                    return;
+                    return true;
 
                 for (auto&& barrier : stage_barriers->buffer_barriers)
                     if (barrier.second.first.stage)
@@ -2718,6 +2686,8 @@ DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
                                                           { { barrier.first,
                                                               barrier.second.first.access,
                                                               barrier.second.second.access } });
+
+                return true;
             });
 
             VkRenderPass render_pass = *registry.ComponentLookup<VkRenderPass>(node);
@@ -3001,6 +2971,8 @@ DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
                 );
             }
         }
+
+        return true;
     });
 }
 
@@ -3011,7 +2983,7 @@ DispatchContext::ScopeOpenDescriptorPools()
                                      dstk::Registry::Node node) {
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3034,6 +3006,8 @@ DispatchContext::ScopeOpenDescriptorPools()
 
             pools.push_back(vulkan.CreateDynamicDescriptorPool(bindings));
         }
+
+        return true;
     });
 }
 
@@ -3044,7 +3018,7 @@ DispatchContext::ScopeCloseDescriptorPools()
                                      dstk::Registry::Node node) {
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3058,6 +3032,8 @@ DispatchContext::ScopeCloseDescriptorPools()
             vulkan.DestroyDynamicDescriptorPool(pool);
 
         registry.ComponentErase(node, &pools);
+
+        return true;
     });
 }
 
@@ -3068,7 +3044,7 @@ DispatchContext::ScopeOpenPipelineLayouts()
                                      dstk::Registry::Node node) {
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3102,6 +3078,8 @@ DispatchContext::ScopeOpenPipelineLayouts()
                   &pipeline_layout);
 
         registry.BindComponent(node, pipeline_layout);
+
+        return true;
     });
 }
 
@@ -3112,7 +3090,7 @@ DispatchContext::ScopeClosePipelineLayouts()
                                      dstk::Registry::Node node) {
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3122,6 +3100,8 @@ DispatchContext::ScopeClosePipelineLayouts()
         VkPipelineLayout* pipeline_layout = registry.ComponentLookup<VkPipelineLayout>(node);
         vkDestroyPipelineLayout(vulkan.device, *pipeline_layout, nullptr);
         registry.ComponentErase(node, pipeline_layout);
+
+        return true;
     });
 }
 
@@ -3132,10 +3112,10 @@ DispatchContext::ScopeOpenRenderPasses(VkFormat _dynamic_format)
                                                       dstk::Registry::Node node) {
         layout::DispatchPass const* pass = registry.ComponentLookup<layout::DispatchPass>(node);
         if (!pass)
-            return;
+            return true;
 
         if (pass->mode != layout::DispatchMode_Graphics)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3146,6 +3126,8 @@ DispatchContext::ScopeOpenRenderPasses(VkFormat _dynamic_format)
             node,
             vulkan.CreateRenderPass(
                 RenderPassDescription(node, _dynamic_format)));
+
+        return true;
     });
 }
 
@@ -3156,14 +3138,14 @@ DispatchContext::ScopeCloseRenderPasses()
                                      dstk::Registry::Node node) {
         layout::DispatchPass const* pass = registry.ComponentLookup<layout::DispatchPass>(node);
         if (!pass)
-            return;
+            return true;
 
         if (pass->mode != layout::DispatchMode_Graphics)
-            return;
+            return true;
 
         VkRenderPass* render_pass = registry.ComponentLookup<VkRenderPass>(node);
         if (!render_pass)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3172,6 +3154,8 @@ DispatchContext::ScopeCloseRenderPasses()
 
         vkDestroyRenderPass(vulkan.device, *render_pass, nullptr);
         registry.ComponentErase(node, render_pass);
+
+        return true;
     });
 }
 
@@ -3182,7 +3166,7 @@ DispatchContext::ScopeOpenPipelines()
                                      dstk::Registry::Node node) {
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3271,6 +3255,8 @@ DispatchContext::ScopeOpenPipelines()
 
         for (vktk::Context::PipelineStage const& pipeline_stage : pipeline_stages)
             vkDestroyShaderModule(vulkan.device, pipeline_stage.module, nullptr);
+
+        return true;
     });
 }
 
@@ -3281,11 +3267,11 @@ DispatchContext::ScopeClosePipelines()
                                      dstk::Registry::Node node) {
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return;
+            return true;
 
         VkPipeline* pipeline = registry.ComponentLookup<VkPipeline>(node);
         if (!pipeline)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3294,6 +3280,8 @@ DispatchContext::ScopeClosePipelines()
 
         vkDestroyPipeline(vulkan.device, *pipeline, nullptr);
         registry.ComponentErase(node, pipeline);
+
+        return true;
     });
 }
 
@@ -3305,7 +3293,7 @@ DispatchContext::ScopeOpenFramebuffers(uint32_t index)
         std::vector<bind::FramebufferDesc> const* desc =
             registry.ComponentLookup<std::vector<bind::FramebufferDesc>>(node);
         if (!desc)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3322,6 +3310,8 @@ DispatchContext::ScopeOpenFramebuffers(uint32_t index)
                                          attachments.views));
 
         registry.ComponentRequest<std::vector<VkFramebuffer>>(node, index) = framebuffers;
+
+        return true;
     });
 }
 
@@ -3333,7 +3323,7 @@ DispatchContext::ScopeCloseFramebuffers(uint32_t index)
         std::vector<VkFramebuffer> const* framebuffers =
             registry.ComponentLookup<std::vector<VkFramebuffer>>(node, index);
         if (!framebuffers)
-            return;
+            return true;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3344,6 +3334,8 @@ DispatchContext::ScopeCloseFramebuffers(uint32_t index)
             vkDestroyFramebuffer(vulkan.device, framebuffer, nullptr);
 
         registry.ComponentErase(node, framebuffers);
+
+        return true;
     });
 }
 
@@ -3604,7 +3596,7 @@ DispatchContext::UpdateDynamicInvocationCount(dstk::Registry::Node _node,
                                           dstk::Registry::Node node) {
             layout::DispatchStage const* stage_layout = registry.ComponentLookup<layout::DispatchStage>(node);
             if (!stage_layout)
-                return;
+                return true;
 
             DispatchStageDynamic& stage_dynamic =
                 *registry.ComponentLookup<DispatchStageDynamic>(node);
@@ -3616,6 +3608,8 @@ DispatchContext::UpdateDynamicInvocationCount(dstk::Registry::Node _node,
                                      pools,
                                      _invocation_count,
                                      stack_depth-base_depth);
+
+            return true;
         });
     }
 }

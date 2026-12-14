@@ -827,7 +827,7 @@ struct DispatchGraph
     using InvocStack = std::vector<uint32_t>;
 
     using TraversalCallbackType =
-        std::function<void(uint32_t,
+        std::function<bool(uint32_t,
                            dstk::Registry::Node)>;
 
     using InvocationCallbackType =
@@ -877,7 +877,8 @@ struct DispatchGraph
             for (uint32_t index = 0; index < node_queue.size(); ++index)
             {
                 dstk::Registry::Node node = node_queue[node_queue.size() - 1 - index];
-                callback(depth, node);
+                if (!callback(depth, node))
+                    continue;
 
                 DispatchGraph** subgraph =
                     graph->data->registry->ComponentLookup<DispatchGraph*>(node);

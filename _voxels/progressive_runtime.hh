@@ -126,6 +126,8 @@ void Impl::Destroy(vkrg::runtime::DispatchContext _context)
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->Destroy)
                 runtime->Destroy(*runtime, &_context.vulkan);
+
+            return true;
         });
 }
 
@@ -156,6 +158,8 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnModuleScopeOpen)
                 runtime->OnModuleScopeOpen(*runtime, &_context.vulkan);
+
+            return true;
         });
 }
 
@@ -286,6 +290,8 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnSwapchainScopeOpen)
                 runtime->OnSwapchainScopeOpen(*runtime, &_context.vulkan, _swapchain);
+
+            return true;
         });
 }
 
@@ -391,6 +397,8 @@ void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->PostSubmit)
                 runtime->PostSubmit(*runtime, &_context.vulkan, _fence);
+
+            return true;
         });
 }
 
