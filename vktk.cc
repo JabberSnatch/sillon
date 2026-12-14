@@ -2502,6 +2502,9 @@ void
 DispatchContext::ClearDynamicRuntime()
 {
     graph.DepthFirstTraversal([this](uint32_t, dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         auto const* dispatch_stage = registry.ComponentLookup<layout::DispatchStage>(node);
         auto* stage_dynamic = registry.ComponentLookup<DispatchStageDynamic>(node);
 
@@ -2549,6 +2552,9 @@ DispatchContext::ResetDynamicRuntime(bind::PNextMap const& _pNext_map)
 
     graph.DepthFirstTraversal([this, _pNext_map](uint32_t stack_depth,
                                                  dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchGraph::Data* graph_data =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
         std::string const& node_name = graph_data->name_lookup[node];
@@ -2981,6 +2987,9 @@ DispatchContext::ScopeOpenDescriptorPools()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return true;
@@ -3016,6 +3025,9 @@ DispatchContext::ScopeCloseDescriptorPools()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return true;
@@ -3042,6 +3054,9 @@ DispatchContext::ScopeOpenPipelineLayouts()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return true;
@@ -3088,6 +3103,9 @@ DispatchContext::ScopeClosePipelineLayouts()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return true;
@@ -3110,6 +3128,9 @@ DispatchContext::ScopeOpenRenderPasses(VkFormat _dynamic_format)
 {
     graph.DepthFirstTraversal([this, _dynamic_format](uint32_t,
                                                       dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchPass const* pass = registry.ComponentLookup<layout::DispatchPass>(node);
         if (!pass)
             return true;
@@ -3136,6 +3157,9 @@ DispatchContext::ScopeCloseRenderPasses()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchPass const* pass = registry.ComponentLookup<layout::DispatchPass>(node);
         if (!pass)
             return true;
@@ -3164,6 +3188,9 @@ DispatchContext::ScopeOpenPipelines()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return true;
@@ -3265,6 +3292,9 @@ DispatchContext::ScopeClosePipelines()
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
             return true;
@@ -3290,6 +3320,11 @@ DispatchContext::ScopeOpenFramebuffers(uint32_t index)
 {
     graph.DepthFirstTraversal([this, index](uint32_t,
                                             dstk::Registry::Node node) {
+#if 0
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+#endif
+
         std::vector<bind::FramebufferDesc> const* desc =
             registry.ComponentLookup<std::vector<bind::FramebufferDesc>>(node);
         if (!desc)
@@ -3320,6 +3355,11 @@ DispatchContext::ScopeCloseFramebuffers(uint32_t index)
 {
     graph.DepthFirstTraversal([this, index](uint32_t,
                                             dstk::Registry::Node node) {
+#if 0
+        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+            return false;
+#endif
+
         std::vector<VkFramebuffer> const* framebuffers =
             registry.ComponentLookup<std::vector<VkFramebuffer>>(node, index);
         if (!framebuffers)

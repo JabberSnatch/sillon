@@ -75,12 +75,21 @@ dispatch_runtime_t Create(dstk::Registry* _registry)
     }
 
     {
+        vkrg::layout::RuntimeInterface* interface =
+            _registry->ComponentLookup<vkrg::layout::RuntimeInterface>(
+                runtime.graph["AtmosphereDispatch"]);
+        interface->impl = interface->Create();
+    }
+
+#if 0
+    {
         dstk::Registry::Node node = runtime.graph["AtmosphereDispatch"];
         dispatch_runtime_t* component = _registry->BindComponent(
             node,
             atmosphere_runtime::Create(_registry));
         runtime.graph.BindSubgraph(node, &component->graph);
     }
+#endif
 
     runtime.Destroy = [](dispatch_runtime_t& _rt, vktk::Context* _vulkan){
         ((Impl*)_rt.impl)->Destroy(_rt.Context(_vulkan));
@@ -127,6 +136,20 @@ void Impl::Destroy(vkrg::runtime::DispatchContext _context)
             if (runtime && runtime->Destroy)
                 runtime->Destroy(*runtime, &_context.vulkan);
 
+            vkrg::layout::RuntimeInterface* interface =
+                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::DispatchGraph** subgraph =
+                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (interface && subgraph)
+            {
+                vkrg::runtime::DispatchContext context{
+                    _context.registry,
+                    _context.vulkan,
+                    **subgraph
+                };
+                interface->Destroy(interface->impl, context);
+            }
+
             return true;
         });
 }
@@ -158,6 +181,20 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnModuleScopeOpen)
                 runtime->OnModuleScopeOpen(*runtime, &_context.vulkan);
+
+            vkrg::layout::RuntimeInterface* interface =
+                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::DispatchGraph** subgraph =
+                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (interface && subgraph)
+            {
+                vkrg::runtime::DispatchContext context{
+                    _context.registry,
+                    _context.vulkan,
+                    **subgraph
+                };
+                interface->OnModuleScopeOpen(interface->impl, context);
+            }
 
             return true;
         });
@@ -291,6 +328,20 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
             if (runtime && runtime->OnSwapchainScopeOpen)
                 runtime->OnSwapchainScopeOpen(*runtime, &_context.vulkan, _swapchain);
 
+            vkrg::layout::RuntimeInterface* interface =
+                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::DispatchGraph** subgraph =
+                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (interface && subgraph)
+            {
+                vkrg::runtime::DispatchContext context{
+                    _context.registry,
+                    _context.vulkan,
+                    **subgraph
+                };
+                interface->OnSwapchainScopeOpen(interface->impl, context, _swapchain);
+            }
+
             return true;
         });
 }
@@ -313,11 +364,27 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 
     {
+        dstk::Registry::Node node = _context.graph["AtmosphereDispatch"];
+        vkrg::layout::RuntimeInterface* interface =
+            _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+        vkrg::layout::DispatchGraph** subgraph =
+            _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+        vkrg::runtime::DispatchContext context{
+            _context.registry,
+            _context.vulkan,
+            **subgraph
+        };
+        interface->UpdateBindings(interface->impl, context, &_args.atmosphere);
+    }
+
+#if 0
+    {
         dispatch_runtime_t& runtime =
             *_context.registry.ComponentLookup<dispatch_runtime_t>(
                 _context.graph["AtmosphereDispatch"]);
         runtime.UpdateBindings(runtime, &_context.vulkan, &_args.atmosphere);
     }
+#endif
 
     numtk::bounds2u scissor{ { 0, 0 },
                              { _args.framebuffer_size.x(), _args.framebuffer_size.y() } };
@@ -397,6 +464,20 @@ void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
                 _context.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->PostSubmit)
                 runtime->PostSubmit(*runtime, &_context.vulkan, _fence);
+
+            vkrg::layout::RuntimeInterface* interface =
+                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::DispatchGraph** subgraph =
+                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (interface && subgraph)
+            {
+                vkrg::runtime::DispatchContext context{
+                    _context.registry,
+                    _context.vulkan,
+                    **subgraph
+                };
+                interface->PostSubmit(interface->impl, context, _fence);
+            }
 
             return true;
         });
@@ -548,7 +629,18 @@ vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry)
 
     {
         graph.BindSubgraph("AtmosphereDispatch", atmosphere_runtime::RenderGraph(_registry));
+        _registry.BindComponent(graph["AtmosphereDispatch"], atmosphere_runtime::Interface());
     }
+
+#if 0
+    {
+        dstk::Registry::Node node = graph["AtmosphereDispatch"];
+        dispatch_runtime_t* component =
+            _registry.BindComponent(node,
+                                    atmosphere_runtime::Create(&_registry));
+        graph.BindSubgraph(node, &component->graph);
+    }
+#endif
 
     _registry.BindComponent(graph["FramebufferDispatch"], vkrg::layout::DispatchPass{
         .mode = vkrg::layout::DispatchMode_Graphics,

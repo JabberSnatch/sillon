@@ -503,6 +503,11 @@ struct Context
 namespace vkrg
 {
 
+namespace runtime
+{
+struct DispatchContext;
+}
+
 namespace layout
 {
 
@@ -978,6 +983,88 @@ struct DispatchGraph
      };
 
     Data* data;
+};
+
+struct RuntimeInterface {
+    using args_t = void const*;
+    using impl_t = void*;
+
+    impl_t impl;
+
+    impl_t (*Create)();
+    void (*Destroy)(impl_t, runtime::DispatchContext&);
+
+    void (*OnModuleScopeOpen)(impl_t, runtime::DispatchContext&);
+    void (*OnModuleScopeClose)(impl_t, runtime::DispatchContext&);
+
+    void (*OnSwapchainScopeOpen)(impl_t, runtime::DispatchContext&, vktk::Swapchain const&);
+    void (*OnSwapchainScopeClose)(impl_t, runtime::DispatchContext&);
+
+    void (*UpdateBindings)(impl_t, runtime::DispatchContext&, args_t);
+    void (*PostSubmit)(impl_t, runtime::DispatchContext&, VkFence);
+};
+
+template <typename ImplType, typename ArgsType>
+struct RuntimeGenerator
+{
+    using impl_t = RuntimeInterface::impl_t;
+    using args_t = RuntimeInterface::args_t;
+
+    static RuntimeInterface Make() {
+        return RuntimeInterface {
+            nullptr,
+            Create,
+            Destroy,
+            OnModuleScopeOpen,
+            OnModuleScopeClose,
+            OnSwapchainScopeOpen,
+            OnSwapchainScopeClose,
+            UpdateBindings,
+            PostSubmit
+        };
+    }
+
+    static impl_t Create() {
+        return new ImplType{};
+    }
+
+    static void Destroy(impl_t _impl, runtime::DispatchContext& _context) {
+        ((ImplType*)_impl)->Destroy(_context);
+        delete (ImplType*)_impl;
+    }
+
+    static void OnModuleScopeOpen(impl_t _impl,
+                                  runtime::DispatchContext& _context) {
+        ((ImplType*)_impl)->OnModuleScopeOpen(_context);
+    }
+
+    static void OnModuleScopeClose(impl_t _impl,
+                                   runtime::DispatchContext& _context) {
+        ((ImplType*)_impl)->OnModuleScopeClose(_context);
+    }
+
+    static void OnSwapchainScopeOpen(impl_t _impl,
+                                     runtime::DispatchContext& _context,
+                                     vktk::Swapchain const& _swapchain) {
+        ((ImplType*)_impl)->OnSwapchainScopeOpen(_context, _swapchain);
+    }
+
+    static void OnSwapchainScopeClose(impl_t _impl,
+                                      runtime::DispatchContext& _context) {
+        ((ImplType*)_impl)->OnSwapchainScopeClose(_context);
+    }
+
+    static void UpdateBindings(impl_t _impl,
+                               runtime::DispatchContext& _context,
+                               args_t _args) {
+        ((ImplType*)_impl)->UpdateBindings(_context, *(ArgsType const*)_args);
+    }
+
+    static void PostSubmit(impl_t _impl,
+                           runtime::DispatchContext& _context,
+                           VkFence _fence) {
+        ((ImplType*)_impl)->PostSubmit(_context, _fence);
+    }
 };
 
 } // namespace layout

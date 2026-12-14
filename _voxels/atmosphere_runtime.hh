@@ -54,14 +54,20 @@ struct Impl
     void Destroy(vkrg::runtime::DispatchContext _context);
 
     void OnModuleScopeOpen(vkrg::runtime::DispatchContext _context);
+    void OnModuleScopeClose(vkrg::runtime::DispatchContext _context) {}
     void OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
                               vktk::Swapchain const& _swapchain);
+    void OnSwapchainScopeClose(vkrg::runtime::DispatchContext _context) {}
 
     void UpdateBindings(vkrg::runtime::DispatchContext _context,
                         Args const& _args);
     void PostSubmit(vkrg::runtime::DispatchContext _context,
                     VkFence _fence);
 };
+
+vkrg::layout::RuntimeInterface Interface() {
+    return vkrg::layout::RuntimeGenerator<Impl, Args>::Make();
+}
 
 dispatch_runtime_t Create(dstk::Registry* _registry)
 {
