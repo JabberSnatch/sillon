@@ -23,8 +23,7 @@ struct Args
     uint32_t tonemapping;
 };
 
-dispatch_runtime_t Create(dstk::Registry* _registry);
-
+vkrg::layout::RuntimeRoutines Routines();
 vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 } // namespace progressive_runtime
@@ -39,18 +38,25 @@ struct Impl
     vktk::Texture accumulated_color;
     VkSampler nearest_sampler;
 
-    void Destroy(vkrg::runtime::DispatchContext _context);
+    void Destroy(vkrg::runtime::DispatchLogic _logic);
 
-    void OnModuleScopeOpen(vkrg::runtime::DispatchContext _context);
-    void OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+    void OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic);
+    void OnModuleScopeClose(vkrg::runtime::DispatchLogic _logic) {}
+    void OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                               vktk::Swapchain const& _swapchain);
+    void OnSwapchainScopeClose(vkrg::runtime::DispatchLogic _logic) {}
 
-    void UpdateBindings(vkrg::runtime::DispatchContext _context,
+    void UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                         Args const& _args);
-    void PostSubmit(vkrg::runtime::DispatchContext _context,
+    void PostSubmit(vkrg::runtime::DispatchLogic _logic,
                     VkFence _fence);
 };
 
+vkrg::layout::RuntimeRoutines Routines() {
+    return vkrg::layout::RuntimeGenerator<Impl, Args>::Make();
+}
+
+#if 0
 dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
@@ -75,10 +81,10 @@ dispatch_runtime_t Create(dstk::Registry* _registry)
     }
 
     {
-        vkrg::layout::RuntimeInterface* interface =
-            _registry->ComponentLookup<vkrg::layout::RuntimeInterface>(
+        vkrg::layout::RuntimeRoutines* routines =
+            _registry->ComponentLookup<vkrg::layout::RuntimeRoutines>(
                 runtime.graph["AtmosphereDispatch"]);
-        interface->impl = interface->Create();
+        routines->impl = routines->Create();
     }
 
 #if 0
@@ -120,44 +126,47 @@ dispatch_runtime_t Create(dstk::Registry* _registry)
 
     return runtime;
 }
+#endif
 
-void Impl::Destroy(vkrg::runtime::DispatchContext _context)
+void Impl::Destroy(vkrg::runtime::DispatchLogic _logic)
 {
-    _context.vulkan.DestroyTexture(primary_pass_color);
-    _context.vulkan.DestroyTexture(primary_pass_depth);
-    _context.vulkan.DestroyTexture(accumulated_color);
-    vkDestroySampler(_context.vulkan.device, nearest_sampler, nullptr);
+    _logic.vulkan.DestroyTexture(primary_pass_color);
+    _logic.vulkan.DestroyTexture(primary_pass_depth);
+    _logic.vulkan.DestroyTexture(accumulated_color);
+    vkDestroySampler(_logic.vulkan.device, nearest_sampler, nullptr);
 
-    _context.graph.DepthFirstTraversal(
+    _logic.graph.DepthFirstTraversal(
         [&]
         (uint32_t, dstk::Registry::Node node) {
+#if 0
             dispatch_runtime_t* runtime =
-                _context.registry.ComponentLookup<dispatch_runtime_t>(node);
+                _logic.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->Destroy)
-                runtime->Destroy(*runtime, &_context.vulkan);
+                runtime->Destroy(*runtime, &_logic.vulkan);
+#endif
 
-            vkrg::layout::RuntimeInterface* interface =
-                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::RuntimeRoutines* routines =
+                _logic.registry.ComponentLookup<vkrg::layout::RuntimeRoutines>(node);
             vkrg::layout::DispatchGraph** subgraph =
-                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
-            if (interface && subgraph)
+                _logic.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (routines && subgraph)
             {
-                vkrg::runtime::DispatchContext context{
-                    _context.registry,
-                    _context.vulkan,
+                vkrg::runtime::DispatchLogic subgraph_logic{
+                    _logic.registry,
+                    _logic.vulkan,
                     **subgraph
                 };
-                interface->Destroy(interface->impl, context);
+                routines->Destroy(routines->impl, subgraph_logic);
             }
 
             return true;
         });
 }
 
-void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
+void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic)
 {
-    _context.GenerateStaticRuntime();
-    _context.ResetDynamicRuntime();
+    _logic.GenerateStaticRuntime();
+    _logic.ResetDynamicRuntime();
 
     VkSamplerCreateInfo sampler_create{};
     sampler_create.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -171,44 +180,46 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     sampler_create.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler_create.minLod = 0.0;
     sampler_create.maxLod = 0.0;
-    CHECKCALL(vkCreateSampler, _context.vulkan.device,
+    CHECKCALL(vkCreateSampler, _logic.vulkan.device,
               &sampler_create, nullptr, &nearest_sampler);
 
-    _context.graph.DepthFirstTraversal(
+    _logic.graph.DepthFirstTraversal(
         [&]
         (uint32_t, dstk::Registry::Node node) {
+#if 0
             dispatch_runtime_t* runtime =
-                _context.registry.ComponentLookup<dispatch_runtime_t>(node);
+                _logic.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnModuleScopeOpen)
-                runtime->OnModuleScopeOpen(*runtime, &_context.vulkan);
+                runtime->OnModuleScopeOpen(*runtime, &_logic.vulkan);
+#endif
 
-            vkrg::layout::RuntimeInterface* interface =
-                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::RuntimeRoutines* routines =
+                _logic.registry.ComponentLookup<vkrg::layout::RuntimeRoutines>(node);
             vkrg::layout::DispatchGraph** subgraph =
-                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
-            if (interface && subgraph)
+                _logic.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (routines && subgraph)
             {
-                vkrg::runtime::DispatchContext context{
-                    _context.registry,
-                    _context.vulkan,
+                vkrg::runtime::DispatchLogic subgraph_logic{
+                    _logic.registry,
+                    _logic.vulkan,
                     **subgraph
                 };
-                interface->OnModuleScopeOpen(interface->impl, context);
+                routines->OnModuleScopeOpen(routines->impl, subgraph_logic);
             }
 
             return true;
         });
 }
 
-void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                                 vktk::Swapchain const& _swapchain)
 {
-    _context.ClearFramebufferRuntime();
-    _context.GenerateFramebufferRuntime(_swapchain.format);
+    _logic.ClearFramebufferRuntime();
+    _logic.GenerateFramebufferRuntime(_swapchain.format);
 
     {
-        _context.vulkan.DestroyTexture(primary_pass_color);
-        primary_pass_color = _context.vulkan.CreateTexture(
+        _logic.vulkan.DestroyTexture(primary_pass_color);
+        primary_pass_color = _logic.vulkan.CreateTexture(
             _swapchain.size.width, _swapchain.size.height, 1,
             VK_IMAGE_TYPE_2D, VK_FORMAT_R32G32B32A32_SFLOAT,
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
@@ -216,15 +227,15 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
             | VK_IMAGE_USAGE_SAMPLED_BIT
         );
 
-        _context.vulkan.DestroyTexture(primary_pass_depth);
-        primary_pass_depth = _context.vulkan.CreateTexture(
+        _logic.vulkan.DestroyTexture(primary_pass_depth);
+        primary_pass_depth = _logic.vulkan.CreateTexture(
             _swapchain.size.width, _swapchain.size.height, 1,
             VK_IMAGE_TYPE_2D, VK_FORMAT_D32_SFLOAT,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
         );
 
-        _context.vulkan.DestroyTexture(accumulated_color);
-        accumulated_color = _context.vulkan.CreateTexture(
+        _logic.vulkan.DestroyTexture(accumulated_color);
+        accumulated_color = _logic.vulkan.CreateTexture(
             _swapchain.size.width, _swapchain.size.height, 1,
             VK_IMAGE_TYPE_2D, VK_FORMAT_R32G32B32A32_SFLOAT,
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
@@ -243,13 +254,13 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
     }
 
     numtk::vec2u size = { _swapchain.size.width, _swapchain.size.height };
-    _context.BindAttachments(
-        _context.graph["FramebufferDispatch"], size,
+    _logic.BindAttachments(
+        _logic.graph["FramebufferDispatch"], size,
         { primary_pass_color.view, primary_pass_depth.view }
     );
 
-    _context.BindAttachments(
-        _context.graph["FramebufferResolve"], size,
+    _logic.BindAttachments(
+        _logic.graph["FramebufferResolve"], size,
         { accumulated_color.view }
     );
 
@@ -259,8 +270,8 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
         image_info.sampler = nearest_sampler;
         image_info.imageView = primary_pass_color.view;
         image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkWriteDescriptorSet desc_write = _context.BindShaderResource(
-            _context.graph["FramebufferResolve"]["ResolvePass"],
+        VkWriteDescriptorSet desc_write = _logic.BindShaderResource(
+            _logic.graph["FramebufferResolve"]["ResolvePass"],
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
                 .shader = { 0, 0 }
@@ -270,17 +281,17 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
                 .images = { image_info }
             });
 
-        vkUpdateDescriptorSets(_context.vulkan.device, 1, &desc_write, 0u, nullptr);
+        vkUpdateDescriptorSets(_logic.vulkan.device, 1, &desc_write, 0u, nullptr);
     }
 
-    _context.BindSwapchain(_context.graph["FramebufferTonemap"], _swapchain);
+    _logic.BindSwapchain(_logic.graph["FramebufferTonemap"], _swapchain);
     {
         VkDescriptorImageInfo image_info{};
         image_info.sampler = nearest_sampler;
         image_info.imageView = accumulated_color.view;
         image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkWriteDescriptorSet desc_write = _context.BindShaderResource(
-            _context.graph["FramebufferTonemap"]["TonemapPass"],
+        VkWriteDescriptorSet desc_write = _logic.BindShaderResource(
+            _logic.graph["FramebufferTonemap"]["TonemapPass"],
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
                 .shader = { 0, 0 }
@@ -290,12 +301,12 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
                 .images = { image_info }
             });
 
-        vkUpdateDescriptorSets(_context.vulkan.device, 1, &desc_write, 0u, nullptr);
+        vkUpdateDescriptorSets(_logic.vulkan.device, 1, &desc_write, 0u, nullptr);
     }
 
 #if 0
-    _context.BindBlitCommand(
-        _context.graph["FramebufferBlit"],
+    _logic.BindBlitCommand(
+        _logic.graph["FramebufferBlit"],
         vkrg::bind::BlitCommand{
             numtk::bounds3u{
                 { 0, 0, 0 }, { _swapchain.size.width, _swapchain.size.height, 1 }
@@ -308,8 +319,8 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
         }
     );
 
-    _context.BindImage(
-        _context.graph["FramebufferBlit"],
+    _logic.BindImage(
+        _logic.graph["FramebufferBlit"],
         vkrg::layout::BindingPoint{
             .type = vkrg::layout::BindingType_BlitImage,
             .blit_slot = vkrg::layout::BlitImageSlot_Source
@@ -318,71 +329,80 @@ void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
     );
 #endif
 
-    _context.BindSwapchain(_context.graph["FramebufferScreenSpace"], _swapchain);
+    _logic.BindSwapchain(_logic.graph["FramebufferScreenSpace"], _swapchain);
 
-    _context.graph.DepthFirstTraversal(
+    _logic.graph.DepthFirstTraversal(
         [&]
         (uint32_t, dstk::Registry::Node node) {
+#if 0
             dispatch_runtime_t* runtime =
-                _context.registry.ComponentLookup<dispatch_runtime_t>(node);
+                _logic.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->OnSwapchainScopeOpen)
-                runtime->OnSwapchainScopeOpen(*runtime, &_context.vulkan, _swapchain);
+                runtime->OnSwapchainScopeOpen(*runtime, &_logic.vulkan, _swapchain);
+#endif
 
-            vkrg::layout::RuntimeInterface* interface =
-                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::RuntimeRoutines* routines =
+                _logic.registry.ComponentLookup<vkrg::layout::RuntimeRoutines>(node);
             vkrg::layout::DispatchGraph** subgraph =
-                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
-            if (interface && subgraph)
+                _logic.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (routines && subgraph)
             {
-                vkrg::runtime::DispatchContext context{
-                    _context.registry,
-                    _context.vulkan,
+                vkrg::runtime::DispatchLogic subgraph_logic{
+                    _logic.registry,
+                    _logic.vulkan,
                     **subgraph
                 };
-                interface->OnSwapchainScopeOpen(interface->impl, context, _swapchain);
+                routines->OnSwapchainScopeOpen(routines->impl, subgraph_logic, _swapchain);
             }
 
             return true;
         });
 }
 
-void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
+void Impl::UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                           Args const& _args)
 {
+    auto BindSubroutineArgs = [&_logic](dstk::Registry::Node _node,
+                                          vkrg::layout::RuntimeRoutines::args_t _args)
     {
-        dispatch_runtime_t& runtime =
-            *_context.registry.ComponentLookup<dispatch_runtime_t>(
-                _context.graph["FramebufferDispatch"]);
-        runtime.UpdateBindings(runtime, &_context.vulkan, &_args.voxel_field);
-    }
-
-    {
-        dispatch_runtime_t& runtime =
-            *_context.registry.ComponentLookup<dispatch_runtime_t>(
-                _context.graph["FramebufferScreenSpace"]["GUISubpass"]);
-        runtime.UpdateBindings(runtime, &_context.vulkan, &_args.gui);
-    }
-
-    {
-        dstk::Registry::Node node = _context.graph["AtmosphereDispatch"];
-        vkrg::layout::RuntimeInterface* interface =
-            _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+        //dstk::Registry::Node node = _logic.graph["AtmosphereDispatch"];
+        vkrg::layout::RuntimeRoutines* routines =
+            _logic.registry.ComponentLookup<vkrg::layout::RuntimeRoutines>(_node);
         vkrg::layout::DispatchGraph** subgraph =
-            _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
-        vkrg::runtime::DispatchContext context{
-            _context.registry,
-            _context.vulkan,
+            _logic.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(_node);
+
+        vkrg::runtime::DispatchLogic subgraph_logic{
+            _logic.registry,
+            _logic.vulkan,
             **subgraph
         };
-        interface->UpdateBindings(interface->impl, context, &_args.atmosphere);
-    }
+        routines->UpdateBindings(routines->impl, subgraph_logic, _args);
+    };
+
+    BindSubroutineArgs(_logic.graph["FramebufferDispatch"], &_args.voxel_field);
+    BindSubroutineArgs(_logic.graph["FramebufferScreenSpace"]["GUISubpass"], &_args.gui);
+    BindSubroutineArgs(_logic.graph["AtmosphereDispatch"], &_args.atmosphere);
 
 #if 0
     {
         dispatch_runtime_t& runtime =
-            *_context.registry.ComponentLookup<dispatch_runtime_t>(
-                _context.graph["AtmosphereDispatch"]);
-        runtime.UpdateBindings(runtime, &_context.vulkan, &_args.atmosphere);
+            *_logic.registry.ComponentLookup<dispatch_runtime_t>(
+                _logic.graph["FramebufferDispatch"]);
+        runtime.UpdateBindings(runtime, &_logic.vulkan, &_args.voxel_field);
+    }
+
+    {
+        dispatch_runtime_t& runtime =
+            *_logic.registry.ComponentLookup<dispatch_runtime_t>(
+                _logic.graph["FramebufferScreenSpace"]["GUISubpass"]);
+        runtime.UpdateBindings(runtime, &_logic.vulkan, &_args.gui);
+    }
+
+    {
+        dispatch_runtime_t& runtime =
+            *_logic.registry.ComponentLookup<dispatch_runtime_t>(
+                _logic.graph["AtmosphereDispatch"]);
+        runtime.UpdateBindings(runtime, &_logic.vulkan, &_args.atmosphere);
     }
 #endif
 
@@ -391,28 +411,28 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     numtk::bounds2f viewport{ { 0.f, 0.f },
                               { (float)scissor.extent.x(), (float)scissor.extent.y() } };
 
-    _context.BindFramebufferArea(
-        _context.graph["FramebufferDispatch"],
+    _logic.BindFramebufferArea(
+        _logic.graph["FramebufferDispatch"],
         { 0, scissor, viewport });
 
-    _context.BindFramebufferArea(
-        _context.graph["FramebufferResolve"],
+    _logic.BindFramebufferArea(
+        _logic.graph["FramebufferResolve"],
         { 0, scissor, viewport });
 
-    _context.BindFramebufferArea(
-        _context.graph["FramebufferTonemap"], {
+    _logic.BindFramebufferArea(
+        _logic.graph["FramebufferTonemap"], {
             _args.swapchain_index, scissor, viewport
         }
     );
 
     {
-        _context.BindGraphicsCommand(
-            _context.graph["FramebufferTonemap"]["TonemapPass"],
+        _logic.BindGraphicsCommand(
+            _logic.graph["FramebufferTonemap"]["TonemapPass"],
             0,
             { vkrg::bind::DispatchCommand_Draw, 3, 1 });
 
-        float* push_constants = (float*)_context.BindPushConstants(
-            _context.graph["FramebufferTonemap"]["TonemapPass"],
+        float* push_constants = (float*)_logic.BindPushConstants(
+            _logic.graph["FramebufferTonemap"]["TonemapPass"],
             {
                 .type = vkrg::layout::BindingType_PushConstantRange,
                 .push_constant_range = 0
@@ -422,8 +442,8 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 
 #if 0
-    _context.BindImage(
-        _context.graph["FramebufferBlit"],
+    _logic.BindImage(
+        _logic.graph["FramebufferBlit"],
         vkrg::layout::BindingPoint{
             .type = vkrg::layout::BindingType_BlitImage,
             .blit_slot = vkrg::layout::BlitImageSlot_Sink
@@ -432,20 +452,20 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     );
 #endif
 
-    _context.BindFramebufferArea(
-        _context.graph["FramebufferScreenSpace"], {
+    _logic.BindFramebufferArea(
+        _logic.graph["FramebufferScreenSpace"], {
             _args.swapchain_index, scissor, viewport
         }
     );
 
     {
-        _context.BindGraphicsCommand(
-            _context.graph["FramebufferResolve"]["ResolvePass"],
+        _logic.BindGraphicsCommand(
+            _logic.graph["FramebufferResolve"]["ResolvePass"],
             0,
             { vkrg::bind::DispatchCommand_Draw, 3, 1 });
 
-        float* push_constants = (float*)_context.BindPushConstants(
-            _context.graph["FramebufferResolve"]["ResolvePass"],
+        float* push_constants = (float*)_logic.BindPushConstants(
+            _logic.graph["FramebufferResolve"]["ResolvePass"],
             {
                 .type = vkrg::layout::BindingType_PushConstantRange,
                 .push_constant_range = 0
@@ -454,29 +474,31 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 }
 
-void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
+void Impl::PostSubmit(vkrg::runtime::DispatchLogic _logic,
                       VkFence _fence)
 {
-    _context.graph.DepthFirstTraversal(
+    _logic.graph.DepthFirstTraversal(
         [&]
         (uint32_t, dstk::Registry::Node node) {
+#if 0
             dispatch_runtime_t* runtime =
-                _context.registry.ComponentLookup<dispatch_runtime_t>(node);
+                _logic.registry.ComponentLookup<dispatch_runtime_t>(node);
             if (runtime && runtime->PostSubmit)
-                runtime->PostSubmit(*runtime, &_context.vulkan, _fence);
+                runtime->PostSubmit(*runtime, &_logic.vulkan, _fence);
+#endif
 
-            vkrg::layout::RuntimeInterface* interface =
-                _context.registry.ComponentLookup<vkrg::layout::RuntimeInterface>(node);
+            vkrg::layout::RuntimeRoutines* routines =
+                _logic.registry.ComponentLookup<vkrg::layout::RuntimeRoutines>(node);
             vkrg::layout::DispatchGraph** subgraph =
-                _context.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
-            if (interface && subgraph)
+                _logic.registry.ComponentLookup<vkrg::layout::DispatchGraph*>(node);
+            if (routines && subgraph)
             {
-                vkrg::runtime::DispatchContext context{
-                    _context.registry,
-                    _context.vulkan,
+                vkrg::runtime::DispatchLogic subgraph_logic{
+                    _logic.registry,
+                    _logic.vulkan,
                     **subgraph
                 };
-                interface->PostSubmit(interface->impl, context, _fence);
+                routines->PostSubmit(routines->impl, subgraph_logic, _fence);
             }
 
             return true;
@@ -629,7 +651,7 @@ vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry)
 
     {
         graph.BindSubgraph("AtmosphereDispatch", atmosphere_runtime::RenderGraph(_registry));
-        _registry.BindComponent(graph["AtmosphereDispatch"], atmosphere_runtime::Interface());
+        _registry.BindComponent(graph["AtmosphereDispatch"], atmosphere_runtime::Routines());
     }
 
 #if 0
@@ -660,6 +682,7 @@ vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry)
 
     {
         graph.BindSubgraph("FramebufferDispatch", voxel_field_runtime::RenderGraph(_registry));
+        _registry.BindComponent(graph["FramebufferDispatch"], voxel_field_runtime::Routines());
     }
 
     _registry.BindComponent(graph.MakeEdge("AtmosphereDispatch", "FramebufferDispatch"),
@@ -843,6 +866,7 @@ vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry)
     {
         vkrg::layout::DispatchGraph& subpasses = graph.MakeSubgraph("FramebufferScreenSpace");
         subpasses.BindSubgraph("GUISubpass", gui_runtime::RenderGraph(_registry));
+        _registry.BindComponent(subpasses["GUISubpass"], gui_runtime::Routines());
     }
 
 #if 0

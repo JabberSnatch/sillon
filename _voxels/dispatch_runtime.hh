@@ -4,6 +4,7 @@
 
 #include "../vktk.hh"
 
+#if 0
 struct dispatch_runtime_t
 {
     using args_t = void const*;
@@ -52,3 +53,4 @@ struct dispatch_runtime_t
     void (*UpdateBindings)(dispatch_runtime_t&, vktk::Context*, args_t);
     void (*PostSubmit)(dispatch_runtime_t&, vktk::Context*, VkFence);
 };
+#endif

@@ -2483,7 +2483,7 @@ namespace runtime
 {
 
 void
-DispatchContext::ClearStaticRuntime()
+DispatchLogic::ClearStaticRuntime() const
 {
     ClearDynamicRuntime();
 
@@ -2492,18 +2492,17 @@ DispatchContext::ClearStaticRuntime()
 }
 
 void
-DispatchContext::ClearFramebufferRuntime()
+DispatchLogic::ClearFramebufferRuntime() const
 {
     ScopeClosePipelines();
     ScopeCloseRenderPasses();
 }
 
 void
-DispatchContext::ClearDynamicRuntime()
+DispatchLogic::ClearDynamicRuntime() const
 {
     graph.DepthFirstTraversal([this](uint32_t, dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         auto const* dispatch_stage = registry.ComponentLookup<layout::DispatchStage>(node);
         auto* stage_dynamic = registry.ComponentLookup<DispatchStageDynamic>(node);
@@ -2527,33 +2526,32 @@ DispatchContext::ClearDynamicRuntime()
             registry.ComponentErase(node, stage_dynamic);
         }
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::GenerateStaticRuntime()
+DispatchLogic::GenerateStaticRuntime() const
 {
     ScopeOpenDescriptorPools();
     ScopeOpenPipelineLayouts();
 }
 
 void
-DispatchContext::GenerateFramebufferRuntime(VkFormat _dynamic_format)
+DispatchLogic::GenerateFramebufferRuntime(VkFormat _dynamic_format) const
 {
     ScopeOpenRenderPasses(_dynamic_format);
     ScopeOpenPipelines();
 }
 
 void
-DispatchContext::ResetDynamicRuntime(bind::PNextMap const& _pNext_map)
+DispatchLogic::ResetDynamicRuntime(bind::PNextMap const& _pNext_map) const
 {
     ClearDynamicRuntime();
 
     graph.DepthFirstTraversal([this, _pNext_map](uint32_t stack_depth,
                                                  dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchGraph::Data* graph_data =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -2635,12 +2633,12 @@ DispatchContext::ResetDynamicRuntime(bind::PNextMap const& _pNext_map)
             registry.BindComponent(node, stage_dynamic);
         }
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
+DispatchLogic::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index) const
 {
     graph.DepthFirstTraversal(
         [this, &_command_buffer, _index](uint32_t,
@@ -2983,16 +2981,15 @@ DispatchContext::Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index)
 }
 
 void
-DispatchContext::ScopeOpenDescriptorPools()
+DispatchLogic::ScopeOpenDescriptorPools() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3016,21 +3013,20 @@ DispatchContext::ScopeOpenDescriptorPools()
             pools.push_back(vulkan.CreateDynamicDescriptorPool(bindings));
         }
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeCloseDescriptorPools()
+DispatchLogic::ScopeCloseDescriptorPools() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3045,21 +3041,20 @@ DispatchContext::ScopeCloseDescriptorPools()
 
         registry.ComponentErase(node, &pools);
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeOpenPipelineLayouts()
+DispatchLogic::ScopeOpenPipelineLayouts() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3094,21 +3089,20 @@ DispatchContext::ScopeOpenPipelineLayouts()
 
         registry.BindComponent(node, pipeline_layout);
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeClosePipelineLayouts()
+DispatchLogic::ScopeClosePipelineLayouts() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3119,24 +3113,23 @@ DispatchContext::ScopeClosePipelineLayouts()
         vkDestroyPipelineLayout(vulkan.device, *pipeline_layout, nullptr);
         registry.ComponentErase(node, pipeline_layout);
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeOpenRenderPasses(VkFormat _dynamic_format)
+DispatchLogic::ScopeOpenRenderPasses(VkFormat _dynamic_format) const
 {
     graph.DepthFirstTraversal([this, _dynamic_format](uint32_t,
                                                       dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchPass const* pass = registry.ComponentLookup<layout::DispatchPass>(node);
         if (!pass)
-            return true;
+            return !result;
 
         if (pass->mode != layout::DispatchMode_Graphics)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3148,28 +3141,27 @@ DispatchContext::ScopeOpenRenderPasses(VkFormat _dynamic_format)
             vulkan.CreateRenderPass(
                 RenderPassDescription(node, _dynamic_format)));
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeCloseRenderPasses()
+DispatchLogic::ScopeCloseRenderPasses() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchPass const* pass = registry.ComponentLookup<layout::DispatchPass>(node);
         if (!pass)
-            return true;
+            return !result;
 
         if (pass->mode != layout::DispatchMode_Graphics)
-            return true;
+            return !result;
 
         VkRenderPass* render_pass = registry.ComponentLookup<VkRenderPass>(node);
         if (!render_pass)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3179,21 +3171,20 @@ DispatchContext::ScopeCloseRenderPasses()
         vkDestroyRenderPass(vulkan.device, *render_pass, nullptr);
         registry.ComponentErase(node, render_pass);
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeOpenPipelines()
+DispatchLogic::ScopeOpenPipelines() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3283,25 +3274,24 @@ DispatchContext::ScopeOpenPipelines()
         for (vktk::Context::PipelineStage const& pipeline_stage : pipeline_stages)
             vkDestroyShaderModule(vulkan.device, pipeline_stage.module, nullptr);
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeClosePipelines()
+DispatchLogic::ScopeClosePipelines() const
 {
     graph.DepthFirstTraversal([this](uint32_t,
                                      dstk::Registry::Node node) {
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
-            return false;
+        bool result = !!registry.ComponentLookup<layout::RuntimeRoutines>(node);
 
         layout::DispatchStage const* stage = registry.ComponentLookup<layout::DispatchStage>(node);
         if (!stage)
-            return true;
+            return !result;
 
         VkPipeline* pipeline = registry.ComponentLookup<VkPipeline>(node);
         if (!pipeline)
-            return true;
+            return !result;
 
         layout::DispatchGraph::Data const* node_graph =
             *registry.ComponentLookup<layout::DispatchGraph::Data*>(node);
@@ -3311,17 +3301,17 @@ DispatchContext::ScopeClosePipelines()
         vkDestroyPipeline(vulkan.device, *pipeline, nullptr);
         registry.ComponentErase(node, pipeline);
 
-        return true;
+        return !result;
     });
 }
 
 void
-DispatchContext::ScopeOpenFramebuffers(uint32_t index)
+DispatchLogic::ScopeOpenFramebuffers(uint32_t index) const
 {
     graph.DepthFirstTraversal([this, index](uint32_t,
                                             dstk::Registry::Node node) {
 #if 0
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+        if (registry.ComponentLookup<layout::RuntimeRoutines>(node))
             return false;
 #endif
 
@@ -3351,12 +3341,12 @@ DispatchContext::ScopeOpenFramebuffers(uint32_t index)
 }
 
 void
-DispatchContext::ScopeCloseFramebuffers(uint32_t index)
+DispatchLogic::ScopeCloseFramebuffers(uint32_t index) const
 {
     graph.DepthFirstTraversal([this, index](uint32_t,
                                             dstk::Registry::Node node) {
 #if 0
-        if (registry.ComponentLookup<layout::RuntimeInterface>(node))
+        if (registry.ComponentLookup<layout::RuntimeRoutines>(node))
             return false;
 #endif
 
@@ -3380,7 +3370,7 @@ DispatchContext::ScopeCloseFramebuffers(uint32_t index)
 }
 
 std::vector<vktk::Context::RenderPassAttachment>
-DispatchContext::RenderPassDescription(
+DispatchLogic::RenderPassDescription(
     dstk::Registry::Node _node,
     VkFormat _dynamic_format) const
 {
@@ -3458,7 +3448,7 @@ DispatchContext::RenderPassDescription(
 }
 
 layout::BindingPointSync
-DispatchContext::BindingPointSyncRequirements(
+DispatchLogic::BindingPointSyncRequirements(
     dstk::Registry::Node _node,
     layout::EdgeType _type,
     layout::BindingPoint const& _binding_point,
@@ -3557,8 +3547,8 @@ DispatchContext::BindingPointSyncRequirements(
 }
 
 void
-DispatchContext::UpdateDynamicInvocationCount(dstk::Registry::Node _node,
-                                              uint32_t _invocation_count)
+DispatchLogic::UpdateDynamicInvocationCount(dstk::Registry::Node _node,
+                                            uint32_t _invocation_count) const
 {
     static auto const update_descriptor_allocs = [](layout::DispatchStage const* stage_layout,
                                                     DispatchStageDynamic& stage_dynamic,
@@ -3655,8 +3645,8 @@ DispatchContext::UpdateDynamicInvocationCount(dstk::Registry::Node _node,
 }
 
 void
-DispatchContext::BindBarrier(dstk::Registry::Node _node,
-                             bind::ResourceBarrier const& _barrier)
+DispatchLogic::BindBarrier(dstk::Registry::Node _node,
+                           bind::ResourceBarrier const& _barrier) const
 {
     bind::StageBarriers& stage_barriers = registry.ComponentRequest<bind::StageBarriers>(_node);
     stage_barriers.barriers.push_back(_barrier);
@@ -3668,7 +3658,7 @@ DispatchContext::BindBarrier(dstk::Registry::Node _node,
 }
 
 void
-DispatchContext::ClearStageBarriers(dstk::Registry::Node _node)
+DispatchLogic::ClearStageBarriers(dstk::Registry::Node _node) const
 {
     bind::StageBarriers& stage_barriers = registry.ComponentRequest<bind::StageBarriers>(_node);
     stage_barriers.barriers.clear();
@@ -3676,8 +3666,8 @@ DispatchContext::ClearStageBarriers(dstk::Registry::Node _node)
 }
 
 void
-DispatchContext::BindSwapchain(dstk::Registry::Node _node,
-                               vktk::Swapchain const& _swapchain)
+DispatchLogic::BindSwapchain(dstk::Registry::Node _node,
+                             vktk::Swapchain const& _swapchain) const
 {
     layout::DispatchPass const& pass = *registry.ComponentLookup<layout::DispatchPass>(_node);
     bool has_depth = std::find_if(pass.graphics.attachments.begin(),
@@ -3705,32 +3695,32 @@ DispatchContext::BindSwapchain(dstk::Registry::Node _node,
 }
 
 void
-DispatchContext::BindAttachments(dstk::Registry::Node _node,
-                                 numtk::vec2u const& _size,
-                                 std::vector<VkImageView> const& _attachments)
+DispatchLogic::BindAttachments(dstk::Registry::Node _node,
+                               numtk::vec2u const& _size,
+                               std::vector<VkImageView> const& _attachments) const
 {
     registry.ComponentRequest<std::vector<bind::FramebufferDesc>>(_node) =
         std::vector<bind::FramebufferDesc>{{ _size, _attachments }};
 }
 
 void
-DispatchContext::BindFramebufferArea(dstk::Registry::Node _node,
-                                     bind::FramebufferArea const& _area)
+DispatchLogic::BindFramebufferArea(dstk::Registry::Node _node,
+                                   bind::FramebufferArea const& _area) const
 {
     registry.ComponentRequest<bind::FramebufferArea>(_node) = _area;
 }
 
 void
-DispatchContext::BindBlitCommand(dstk::Registry::Node _node,
-                                 bind::BlitCommand const& _command)
+DispatchLogic::BindBlitCommand(dstk::Registry::Node _node,
+                               bind::BlitCommand const& _command) const
 {
     registry.ComponentRequest<bind::BlitBindings>(_node).command = _command;
 }
 
 void
-DispatchContext::BindImage(dstk::Registry::Node _node,
-                           layout::BindingPoint const& _location,
-                           VkImage _image)
+DispatchLogic::BindImage(dstk::Registry::Node _node,
+                         layout::BindingPoint const& _location,
+                         VkImage _image) const
 {
     if (_location.type == layout::BindingType_BlitImage)
     {
@@ -3743,8 +3733,8 @@ DispatchContext::BindImage(dstk::Registry::Node _node,
 }
 
 uint32_t
-DispatchContext::ComputeBindingIndex(std::vector<uint32_t> const& _invoc_count_stack,
-                                     std::vector<uint32_t> const& _invoc_indices)
+DispatchLogic::ComputeBindingIndex(std::vector<uint32_t> const& _invoc_count_stack,
+                                   std::vector<uint32_t> const& _invoc_indices)
 {
     uint32_t binding_index = _invoc_indices[0];
     for (uint32_t index = 1u; index < _invoc_indices.size(); ++index)
@@ -3753,9 +3743,9 @@ DispatchContext::ComputeBindingIndex(std::vector<uint32_t> const& _invoc_count_s
 }
 
 void
-DispatchContext::BindGraphicsCommand(dstk::Registry::Node _node,
-                                     std::vector<uint32_t> const& _invoc_indices,
-                                     bind::GraphicsCommand const& _command)
+DispatchLogic::BindGraphicsCommand(dstk::Registry::Node _node,
+                                   std::vector<uint32_t> const& _invoc_indices,
+                                   bind::GraphicsCommand const& _command) const
 {
     DispatchStageDynamic const& stage_dynamic =
         *registry.ComponentLookup<DispatchStageDynamic>(_node);
@@ -3766,17 +3756,17 @@ DispatchContext::BindGraphicsCommand(dstk::Registry::Node _node,
 }
 
 void
-DispatchContext::BindGraphicsCommand(dstk::Registry::Node _node,
-                                     uint32_t _invoc_index,
-                                     bind::GraphicsCommand const& _command)
+DispatchLogic::BindGraphicsCommand(dstk::Registry::Node _node,
+                                   uint32_t _invoc_index,
+                                   bind::GraphicsCommand const& _command) const
 {
     BindGraphicsCommand(_node, std::vector<uint32_t>{ _invoc_index }, _command);
 }
 
 void
-DispatchContext::BindIndexInput(dstk::Registry::Node _node,
-                                std::vector<uint32_t> const& _invoc_indices,
-                                bind::IndexInput const& _index_input)
+DispatchLogic::BindIndexInput(dstk::Registry::Node _node,
+                              std::vector<uint32_t> const& _invoc_indices,
+                              bind::IndexInput const& _index_input) const
 {
     DispatchStageDynamic const& stage_dynamic =
         *registry.ComponentLookup<DispatchStageDynamic>(_node);
@@ -3793,18 +3783,18 @@ DispatchContext::BindIndexInput(dstk::Registry::Node _node,
 }
 
 void
-DispatchContext::BindIndexInput(dstk::Registry::Node _node,
-                                uint32_t _invoc_index,
-                                bind::IndexInput const& _index_input)
+DispatchLogic::BindIndexInput(dstk::Registry::Node _node,
+                              uint32_t _invoc_index,
+                              bind::IndexInput const& _index_input) const
 {
     BindIndexInput(_node, std::vector<uint32_t>{ _invoc_index }, _index_input);
 }
 
 void
-DispatchContext::BindVertexInput(dstk::Registry::Node _node,
-                                 layout::BindingPoint const& _location,
-                                 std::vector<uint32_t> const& _invoc_indices,
-                                 bind::VertexInput const& _vertex_input)
+DispatchLogic::BindVertexInput(dstk::Registry::Node _node,
+                               layout::BindingPoint const& _location,
+                               std::vector<uint32_t> const& _invoc_indices,
+                               bind::VertexInput const& _vertex_input) const
 {
     DispatchStageDynamic const& stage_dynamic =
         *registry.ComponentLookup<DispatchStageDynamic>(_node);
@@ -3825,18 +3815,18 @@ DispatchContext::BindVertexInput(dstk::Registry::Node _node,
 }
 
 void
-DispatchContext::BindVertexInput(dstk::Registry::Node _node,
-                                 layout::BindingPoint const& _location,
-                                 uint32_t _invoc_index,
-                                 bind::VertexInput const& _vertex_input)
+DispatchLogic::BindVertexInput(dstk::Registry::Node _node,
+                               layout::BindingPoint const& _location,
+                               uint32_t _invoc_index,
+                               bind::VertexInput const& _vertex_input) const
 {
     BindVertexInput(_node, _location, std::vector<uint32_t>{ _invoc_index }, _vertex_input);
 }
 
 void*
-DispatchContext::BindPushConstants(dstk::Registry::Node _node,
-                                   layout::BindingPoint const& _location,
-                                   std::vector<uint32_t> const& _invoc_indices)
+DispatchLogic::BindPushConstants(dstk::Registry::Node _node,
+                                 layout::BindingPoint const& _location,
+                                 std::vector<uint32_t> const& _invoc_indices) const
 {
     DispatchStageDynamic const& stage_dynamic =
         *registry.ComponentLookup<DispatchStageDynamic>(_node);
@@ -3853,18 +3843,18 @@ DispatchContext::BindPushConstants(dstk::Registry::Node _node,
 }
 
 void*
-DispatchContext::BindPushConstants(dstk::Registry::Node _node,
-                                   layout::BindingPoint const& _location,
-                                   uint32_t _invoc_index)
+DispatchLogic::BindPushConstants(dstk::Registry::Node _node,
+                                 layout::BindingPoint const& _location,
+                                 uint32_t _invoc_index) const
 {
     return BindPushConstants(_node, _location, std::vector<uint32_t>{ _invoc_index });
 }
 
 VkWriteDescriptorSet
-DispatchContext::BindShaderResource(dstk::Registry::Node _node,
-                                    layout::BindingPoint const& _location,
-                                    std::vector<uint32_t> const& _invoc_indices,
-                                    bind::ShaderResources const& _resources)
+DispatchLogic::BindShaderResource(dstk::Registry::Node _node,
+                                  layout::BindingPoint const& _location,
+                                  std::vector<uint32_t> const& _invoc_indices,
+                                  bind::ShaderResources const& _resources) const
 {
     DispatchStageDynamic const& stage_dynamic = *registry.ComponentLookup<DispatchStageDynamic>(_node);
     uint32_t const binding_index = ComputeBindingIndex(stage_dynamic.invoc_count_stack,
@@ -3926,10 +3916,10 @@ DispatchContext::BindShaderResource(dstk::Registry::Node _node,
 }
 
 VkWriteDescriptorSet
-DispatchContext::BindShaderResource(dstk::Registry::Node _node,
-                                    layout::BindingPoint const& _location,
-                                    uint32_t _invoc_index,
-                                    bind::ShaderResources const& _resources)
+DispatchLogic::BindShaderResource(dstk::Registry::Node _node,
+                                  layout::BindingPoint const& _location,
+                                  uint32_t _invoc_index,
+                                  bind::ShaderResources const& _resources) const
 {
     return BindShaderResource(_node, _location, std::vector<uint32_t>{ _invoc_index }, _resources);
 }

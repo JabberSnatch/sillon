@@ -21,14 +21,13 @@ struct Args
     float altitude;
 };
 
-dispatch_runtime_t Create(dstk::Registry* _registry);
+vkrg::layout::RuntimeRoutines Routines();
+vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 } // namespace atmosphere_runtime
 
 namespace atmosphere_runtime
 {
-
-vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 struct TransmittancePushConstants
 {
@@ -51,24 +50,25 @@ struct Impl
 {
     VkSampler linear_sampler;
 
-    void Destroy(vkrg::runtime::DispatchContext _context);
+    void Destroy(vkrg::runtime::DispatchLogic _logic);
 
-    void OnModuleScopeOpen(vkrg::runtime::DispatchContext _context);
-    void OnModuleScopeClose(vkrg::runtime::DispatchContext _context) {}
-    void OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+    void OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic);
+    void OnModuleScopeClose(vkrg::runtime::DispatchLogic _logic) {}
+    void OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                               vktk::Swapchain const& _swapchain);
-    void OnSwapchainScopeClose(vkrg::runtime::DispatchContext _context) {}
+    void OnSwapchainScopeClose(vkrg::runtime::DispatchLogic _logic) {}
 
-    void UpdateBindings(vkrg::runtime::DispatchContext _context,
+    void UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                         Args const& _args);
-    void PostSubmit(vkrg::runtime::DispatchContext _context,
+    void PostSubmit(vkrg::runtime::DispatchLogic _logic,
                     VkFence _fence);
 };
 
-vkrg::layout::RuntimeInterface Interface() {
+vkrg::layout::RuntimeRoutines Routines() {
     return vkrg::layout::RuntimeGenerator<Impl, Args>::Make();
 }
 
+#if 0
 dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
@@ -105,18 +105,19 @@ dispatch_runtime_t Create(dstk::Registry* _registry)
 
     return runtime;
 }
+#endif
 
-void Impl::Destroy(vkrg::runtime::DispatchContext _context)
+void Impl::Destroy(vkrg::runtime::DispatchLogic _logic)
 {
-    vkDestroySampler(_context.vulkan.device, linear_sampler, nullptr);
+    vkDestroySampler(_logic.vulkan.device, linear_sampler, nullptr);
 }
 
-void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
+void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic)
 {
-    _context.GenerateStaticRuntime();
-    _context.ResetDynamicRuntime();
-    _context.ClearFramebufferRuntime();
-    _context.GenerateFramebufferRuntime();
+    _logic.GenerateStaticRuntime();
+    _logic.ResetDynamicRuntime();
+    _logic.ClearFramebufferRuntime();
+    _logic.GenerateFramebufferRuntime();
 
     VkSamplerCreateInfo sampler_create{};
     sampler_create.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -130,21 +131,21 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     sampler_create.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler_create.minLod = 0.0;
     sampler_create.maxLod = 0.0;
-    CHECKCALL(vkCreateSampler, _context.vulkan.device,
+    CHECKCALL(vkCreateSampler, _logic.vulkan.device,
               &sampler_create, nullptr, &linear_sampler);
 }
 
-void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                                 vktk::Swapchain const& _swapchain)
 {
 }
 
-void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
+void Impl::UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                           Args const& _args)
 {
     {
-        _context.BindAttachments(
-            _context.graph["TrPass"], _args.transmittance_size.cast<uint32_t>(),
+        _logic.BindAttachments(
+            _logic.graph["TrPass"], _args.transmittance_size.cast<uint32_t>(),
             { _args.transmittance_texture.view }
         );
 
@@ -152,21 +153,21 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             _args.transmittance_size.cast<uint32_t>() };
         numtk::bounds2f viewport{ { 0.f, 0.f },
             _args.transmittance_size.cast<float>() };
-        _context.BindFramebufferArea(
-            _context.graph["TrPass"],
+        _logic.BindFramebufferArea(
+            _logic.graph["TrPass"],
             { 0, scissor, viewport }
         );
 
         dstk::Registry::Node stage_node =
-            _context.graph["TrPass"]["TrStage"];
+            _logic.graph["TrPass"]["TrStage"];
         vkrg::bind::GraphicsCommand command = {};
         command.command = vkrg::bind::DispatchCommand_Draw;
         command.vertex_count = 3;
         command.instance_count = 1;
-        _context.BindGraphicsCommand(stage_node, 0, command);
+        _logic.BindGraphicsCommand(stage_node, 0, command);
 
         TransmittancePushConstants* push_constants =
-            (TransmittancePushConstants*)_context.BindPushConstants(
+            (TransmittancePushConstants*)_logic.BindPushConstants(
                 stage_node,
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
@@ -176,8 +177,8 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 
     {
-        _context.BindAttachments(
-            _context.graph["MsPass"], _args.multi_scattering_size.cast<uint32_t>(),
+        _logic.BindAttachments(
+            _logic.graph["MsPass"], _args.multi_scattering_size.cast<uint32_t>(),
             { _args.multi_scattering_texture.view }
         );
 
@@ -185,20 +186,20 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             _args.multi_scattering_size.cast<uint32_t>() };
         numtk::bounds2f viewport{ { 0.f, 0.f },
             _args.multi_scattering_size.cast<float>() };
-        _context.BindFramebufferArea(
-            _context.graph["MsPass"],
+        _logic.BindFramebufferArea(
+            _logic.graph["MsPass"],
             { 0, scissor, viewport }
         );
 
         dstk::Registry::Node stage_node =
-            _context.graph["MsPass"]["MsStage"];
+            _logic.graph["MsPass"]["MsStage"];
 
         {
             VkDescriptorImageInfo image_info{};
             image_info.sampler = linear_sampler;
             image_info.imageView = _args.transmittance_texture.view;
             image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkWriteDescriptorSet desc_write = _context.BindShaderResource(
+            VkWriteDescriptorSet desc_write = _logic.BindShaderResource(
                 stage_node,
                 vkrg::layout::BindingPoint{
                     .type = vkrg::layout::BindingType_Shader,
@@ -209,17 +210,17 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                     .images = { image_info }
                 });
 
-            vkUpdateDescriptorSets(_context.vulkan.device, 1, &desc_write, 0u, nullptr);
+            vkUpdateDescriptorSets(_logic.vulkan.device, 1, &desc_write, 0u, nullptr);
         }
 
         vkrg::bind::GraphicsCommand command = {};
         command.command = vkrg::bind::DispatchCommand_Draw;
         command.vertex_count = 3;
         command.instance_count = 1;
-        _context.BindGraphicsCommand(stage_node, 0, command);
+        _logic.BindGraphicsCommand(stage_node, 0, command);
 
         MultiScatteringPushConstants* push_constants =
-            (MultiScatteringPushConstants*)_context.BindPushConstants(
+            (MultiScatteringPushConstants*)_logic.BindPushConstants(
                 stage_node,
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
@@ -229,8 +230,8 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 
     {
-        _context.BindAttachments(
-            _context.graph["IrPass"], _args.irradiance_size.cast<uint32_t>(),
+        _logic.BindAttachments(
+            _logic.graph["IrPass"], _args.irradiance_size.cast<uint32_t>(),
             { _args.irradiance_texture.view, _args.baseline_texture.view }
         );
 
@@ -238,20 +239,20 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             _args.irradiance_size.cast<uint32_t>() };
         numtk::bounds2f viewport{ { 0.f, 0.f },
             _args.irradiance_size.cast<float>() };
-        _context.BindFramebufferArea(
-            _context.graph["IrPass"],
+        _logic.BindFramebufferArea(
+            _logic.graph["IrPass"],
             { 0, scissor, viewport }
         );
 
         dstk::Registry::Node stage_node =
-            _context.graph["IrPass"]["IrStage"];
+            _logic.graph["IrPass"]["IrStage"];
 
         {
             VkDescriptorImageInfo image_info{};
             image_info.sampler = linear_sampler;
             image_info.imageView = _args.transmittance_texture.view;
             image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkWriteDescriptorSet desc_write = _context.BindShaderResource(
+            VkWriteDescriptorSet desc_write = _logic.BindShaderResource(
                 stage_node,
                 vkrg::layout::BindingPoint{
                     .type = vkrg::layout::BindingType_Shader,
@@ -262,7 +263,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                     .images = { image_info }
                 });
 
-            vkUpdateDescriptorSets(_context.vulkan.device, 1, &desc_write, 0u, nullptr);
+            vkUpdateDescriptorSets(_logic.vulkan.device, 1, &desc_write, 0u, nullptr);
         }
 
         {
@@ -270,7 +271,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             image_info.sampler = linear_sampler;
             image_info.imageView = _args.multi_scattering_texture.view;
             image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkWriteDescriptorSet desc_write = _context.BindShaderResource(
+            VkWriteDescriptorSet desc_write = _logic.BindShaderResource(
                 stage_node,
                 vkrg::layout::BindingPoint{
                     .type = vkrg::layout::BindingType_Shader,
@@ -281,17 +282,17 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                     .images = { image_info }
                 });
 
-            vkUpdateDescriptorSets(_context.vulkan.device, 1, &desc_write, 0u, nullptr);
+            vkUpdateDescriptorSets(_logic.vulkan.device, 1, &desc_write, 0u, nullptr);
         }
 
         vkrg::bind::GraphicsCommand command = {};
         command.command = vkrg::bind::DispatchCommand_Draw;
         command.vertex_count = 3;
         command.instance_count = 1;
-        _context.BindGraphicsCommand(stage_node, 0, command);
+        _logic.BindGraphicsCommand(stage_node, 0, command);
 
         IrradiancePushConstants* push_constants =
-            (IrradiancePushConstants*)_context.BindPushConstants(
+            (IrradiancePushConstants*)_logic.BindPushConstants(
                 stage_node,
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
@@ -303,7 +304,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 }
 
-void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
+void Impl::PostSubmit(vkrg::runtime::DispatchLogic _logic,
                       VkFence _fence)
 {
 }

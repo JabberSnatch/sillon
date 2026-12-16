@@ -505,7 +505,7 @@ namespace vkrg
 
 namespace runtime
 {
-struct DispatchContext;
+struct DispatchLogic;
 }
 
 namespace layout
@@ -985,35 +985,34 @@ struct DispatchGraph
     Data* data;
 };
 
-struct RuntimeInterface {
+struct RuntimeRoutines {
     using args_t = void const*;
     using impl_t = void*;
 
     impl_t impl;
 
-    impl_t (*Create)();
-    void (*Destroy)(impl_t, runtime::DispatchContext&);
+    //impl_t (*Create)();
+    void (*Destroy)(impl_t, runtime::DispatchLogic);
 
-    void (*OnModuleScopeOpen)(impl_t, runtime::DispatchContext&);
-    void (*OnModuleScopeClose)(impl_t, runtime::DispatchContext&);
+    void (*OnModuleScopeOpen)(impl_t, runtime::DispatchLogic);
+    void (*OnModuleScopeClose)(impl_t, runtime::DispatchLogic);
 
-    void (*OnSwapchainScopeOpen)(impl_t, runtime::DispatchContext&, vktk::Swapchain const&);
-    void (*OnSwapchainScopeClose)(impl_t, runtime::DispatchContext&);
+    void (*OnSwapchainScopeOpen)(impl_t, runtime::DispatchLogic, vktk::Swapchain const&);
+    void (*OnSwapchainScopeClose)(impl_t, runtime::DispatchLogic);
 
-    void (*UpdateBindings)(impl_t, runtime::DispatchContext&, args_t);
-    void (*PostSubmit)(impl_t, runtime::DispatchContext&, VkFence);
+    void (*UpdateBindings)(impl_t, runtime::DispatchLogic, args_t);
+    void (*PostSubmit)(impl_t, runtime::DispatchLogic, VkFence);
 };
 
 template <typename ImplType, typename ArgsType>
 struct RuntimeGenerator
 {
-    using impl_t = RuntimeInterface::impl_t;
-    using args_t = RuntimeInterface::args_t;
+    using impl_t = RuntimeRoutines::impl_t;
+    using args_t = RuntimeRoutines::args_t;
 
-    static RuntimeInterface Make() {
-        return RuntimeInterface {
-            nullptr,
-            Create,
+    static RuntimeRoutines Make() {
+        return RuntimeRoutines {
+            Create(),
             Destroy,
             OnModuleScopeOpen,
             OnModuleScopeClose,
@@ -1028,42 +1027,42 @@ struct RuntimeGenerator
         return new ImplType{};
     }
 
-    static void Destroy(impl_t _impl, runtime::DispatchContext& _context) {
-        ((ImplType*)_impl)->Destroy(_context);
+    static void Destroy(impl_t _impl, runtime::DispatchLogic _logic) {
+        ((ImplType*)_impl)->Destroy(_logic);
         delete (ImplType*)_impl;
     }
 
     static void OnModuleScopeOpen(impl_t _impl,
-                                  runtime::DispatchContext& _context) {
-        ((ImplType*)_impl)->OnModuleScopeOpen(_context);
+                                  runtime::DispatchLogic _logic) {
+        ((ImplType*)_impl)->OnModuleScopeOpen(_logic);
     }
 
     static void OnModuleScopeClose(impl_t _impl,
-                                   runtime::DispatchContext& _context) {
-        ((ImplType*)_impl)->OnModuleScopeClose(_context);
+                                   runtime::DispatchLogic _logic) {
+        ((ImplType*)_impl)->OnModuleScopeClose(_logic);
     }
 
     static void OnSwapchainScopeOpen(impl_t _impl,
-                                     runtime::DispatchContext& _context,
+                                     runtime::DispatchLogic _logic,
                                      vktk::Swapchain const& _swapchain) {
-        ((ImplType*)_impl)->OnSwapchainScopeOpen(_context, _swapchain);
+        ((ImplType*)_impl)->OnSwapchainScopeOpen(_logic, _swapchain);
     }
 
     static void OnSwapchainScopeClose(impl_t _impl,
-                                      runtime::DispatchContext& _context) {
-        ((ImplType*)_impl)->OnSwapchainScopeClose(_context);
+                                      runtime::DispatchLogic _logic) {
+        ((ImplType*)_impl)->OnSwapchainScopeClose(_logic);
     }
 
     static void UpdateBindings(impl_t _impl,
-                               runtime::DispatchContext& _context,
+                               runtime::DispatchLogic _logic,
                                args_t _args) {
-        ((ImplType*)_impl)->UpdateBindings(_context, *(ArgsType const*)_args);
+        ((ImplType*)_impl)->UpdateBindings(_logic, *(ArgsType const*)_args);
     }
 
     static void PostSubmit(impl_t _impl,
-                           runtime::DispatchContext& _context,
+                           runtime::DispatchLogic _logic,
                            VkFence _fence) {
-        ((ImplType*)_impl)->PostSubmit(_context, _fence);
+        ((ImplType*)_impl)->PostSubmit(_logic, _fence);
     }
 };
 
@@ -1181,10 +1180,10 @@ struct DispatchStageDynamic {
     std::vector<uint32_t> invoc_count_stack;
 };
 
-struct DispatchContext {
+struct DispatchLogic {
 
-    DispatchContext(dstk::Registry& _registry, vktk::Context& _vulkan,
-                    vkrg::layout::DispatchGraph const& _graph)
+    DispatchLogic(dstk::Registry& _registry, vktk::Context& _vulkan,
+                  vkrg::layout::DispatchGraph const& _graph)
         : registry{ _registry }
         , vulkan{ _vulkan }
         , graph{ _graph }
@@ -1194,26 +1193,26 @@ struct DispatchContext {
     vktk::Context& vulkan;
     vkrg::layout::DispatchGraph const& graph;
 
-    void ClearStaticRuntime();
-    void ClearFramebufferRuntime();
-    void ClearDynamicRuntime();
+    void ClearStaticRuntime() const;
+    void ClearFramebufferRuntime() const;
+    void ClearDynamicRuntime() const;
 
-    void GenerateStaticRuntime();
-    void GenerateFramebufferRuntime(VkFormat _dynamic_format = VK_FORMAT_UNDEFINED);
-    void ResetDynamicRuntime(bind::PNextMap const& _pNext_map = {});
-    void Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index);
+    void GenerateStaticRuntime() const;
+    void GenerateFramebufferRuntime(VkFormat _dynamic_format = VK_FORMAT_UNDEFINED) const;
+    void ResetDynamicRuntime(bind::PNextMap const& _pNext_map = {}) const;
+    void Dispatch(vktk::CommandBuffer& _command_buffer, uint32_t _index) const;
 
-    void ScopeOpenDescriptorPools();
-    void ScopeOpenPipelineLayouts();
-    void ScopeOpenRenderPasses(VkFormat _dynamic_format = VK_FORMAT_UNDEFINED);
-    void ScopeOpenPipelines();
-    void ScopeOpenFramebuffers(uint32_t index);
+    void ScopeOpenDescriptorPools() const;
+    void ScopeOpenPipelineLayouts() const;
+    void ScopeOpenRenderPasses(VkFormat _dynamic_format = VK_FORMAT_UNDEFINED) const;
+    void ScopeOpenPipelines() const;
+    void ScopeOpenFramebuffers(uint32_t index) const;
 
-    void ScopeCloseFramebuffers(uint32_t index);
-    void ScopeClosePipelines();
-    void ScopeCloseRenderPasses();
-    void ScopeClosePipelineLayouts();
-    void ScopeCloseDescriptorPools();
+    void ScopeCloseFramebuffers(uint32_t index) const;
+    void ScopeClosePipelines() const;
+    void ScopeCloseRenderPasses() const;
+    void ScopeClosePipelineLayouts() const;
+    void ScopeCloseDescriptorPools() const;
 
     std::vector<vktk::Context::RenderPassAttachment> RenderPassDescription(
         dstk::Registry::Node _node,
@@ -1226,66 +1225,119 @@ struct DispatchContext {
         vkrg::layout::EdgeBindingSlot _edge_slot) const;
 
     void UpdateDynamicInvocationCount(dstk::Registry::Node _node,
-                                      uint32_t _invocation_count);
+                                      uint32_t _invocation_count) const;
 
     void BindBarrier(dstk::Registry::Node _node,
-                     bind::ResourceBarrier const& _barrier);
-    void ClearStageBarriers(dstk::Registry::Node _node);
+                     bind::ResourceBarrier const& _barrier) const;
+    void ClearStageBarriers(dstk::Registry::Node _node) const;
 
     void BindSwapchain(dstk::Registry::Node _node,
-                       vktk::Swapchain const& _swapchain);
+                       vktk::Swapchain const& _swapchain) const;
     void BindAttachments(dstk::Registry::Node _node,
                          numtk::vec2u const& _size,
-                         std::vector<VkImageView> const& _attachments);
+                         std::vector<VkImageView> const& _attachments) const;
 
     void BindFramebufferArea(dstk::Registry::Node _node,
-                             bind::FramebufferArea const& _area);
+                             bind::FramebufferArea const& _area) const;
 
     void BindBlitCommand(dstk::Registry::Node _node,
-                         bind::BlitCommand const& _command);
+                         bind::BlitCommand const& _command) const;
 
     void BindImage(dstk::Registry::Node _node,
                    layout::BindingPoint const& _location,
-                   VkImage _image);
+                   VkImage _image) const;
 
     static uint32_t ComputeBindingIndex(std::vector<uint32_t> const& _invoc_count_stack,
                                         std::vector<uint32_t> const& _invoc_indices);
 
     void BindGraphicsCommand(dstk::Registry::Node _node,
                              std::vector<uint32_t> const& _invoc_indices,
-                             bind::GraphicsCommand const& _command);
+                             bind::GraphicsCommand const& _command) const;
     void BindIndexInput(dstk::Registry::Node _node,
                         std::vector<uint32_t> const& _invoc_indices,
-                        bind::IndexInput const& _index_input);
+                        bind::IndexInput const& _index_input) const;
     void BindVertexInput(dstk::Registry::Node _node,
                          layout::BindingPoint const& _location,
                          std::vector<uint32_t> const& _invoc_indices,
-                         bind::VertexInput const& _vertex_input);
+                         bind::VertexInput const& _vertex_input) const;
     void* BindPushConstants(dstk::Registry::Node _node,
                             layout::BindingPoint const& _location,
-                            std::vector<uint32_t> const& _invoc_indices);
+                            std::vector<uint32_t> const& _invoc_indices) const;
     VkWriteDescriptorSet BindShaderResource(dstk::Registry::Node _node,
                                             layout::BindingPoint const& _location,
                                             std::vector<uint32_t> const& _invoc_indices,
-                                            bind::ShaderResources const& _resources);
+                                            bind::ShaderResources const& _resources) const;
 
     void BindGraphicsCommand(dstk::Registry::Node _node,
                              uint32_t _invoc_index,
-                             bind::GraphicsCommand const& _command);
+                             bind::GraphicsCommand const& _command) const;
     void BindIndexInput(dstk::Registry::Node _node,
                         uint32_t _invoc_index,
-                        bind::IndexInput const& _index_input);
+                        bind::IndexInput const& _index_input) const;
     void BindVertexInput(dstk::Registry::Node _node,
                          layout::BindingPoint const& _location,
                          uint32_t _invoc_index,
-                         bind::VertexInput const& _vertex_input);
+                         bind::VertexInput const& _vertex_input) const;
     void* BindPushConstants(dstk::Registry::Node _node,
                             layout::BindingPoint const& _location,
-                            uint32_t _invoc_index);
+                            uint32_t _invoc_index) const;
     VkWriteDescriptorSet BindShaderResource(dstk::Registry::Node _node,
                                             layout::BindingPoint const& _location,
                                             uint32_t _invoc_index,
-                                            bind::ShaderResources const& _resources);
+                                            bind::ShaderResources const& _resources) const;
+};
+
+struct DispatchContext {
+    layout::DispatchGraph graph;
+    layout::RuntimeRoutines routines;
+    vktk::Context* vulkan;
+    uint32_t dispatch_index = 0;
+
+    runtime::DispatchLogic _DispatchLogic() {
+        return runtime::DispatchLogic{ *graph.data->registry, *vulkan, graph };
+    }
+
+    void Dispatch(layout::RuntimeRoutines::args_t _args,
+                  vktk::CommandBuffer& _command_buffer)
+    {
+        runtime::DispatchLogic logic = _DispatchLogic();
+
+        routines.UpdateBindings(routines.impl, logic, _args);
+        logic.ScopeOpenFramebuffers(dispatch_index);
+        logic.Dispatch(_command_buffer, dispatch_index);
+        _command_buffer.post_submit_tasks.emplace_back([index = dispatch_index,
+                                                        logic]
+                                                       (vktk::Context&) mutable {
+            logic.ScopeCloseFramebuffers(index);
+        });
+
+        ++dispatch_index;
+    }
+
+    void Destroy() {
+        routines.Destroy(routines.impl, _DispatchLogic());
+    }
+
+    void OnModuleScopeOpen() {
+        routines.OnModuleScopeOpen(routines.impl, _DispatchLogic());
+    }
+
+    void OnModuleScopeClose() {
+        routines.OnModuleScopeClose(routines.impl, _DispatchLogic());
+    }
+
+    void OnSwapchainScopeOpen(vktk::Swapchain const& _swapchain) {
+        routines.OnSwapchainScopeOpen(routines.impl, _DispatchLogic(), _swapchain);
+    }
+
+    void OnSwapchainScopeClose() {
+        routines.OnSwapchainScopeClose(routines.impl, _DispatchLogic());
+    }
+
+    void PostSubmit(VkFence _fence) {
+        routines.PostSubmit(routines.impl, _DispatchLogic(), _fence);
+    }
+
 };
 
 } // namespace runtime

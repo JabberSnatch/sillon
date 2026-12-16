@@ -130,8 +130,8 @@ struct voxel_state_t
     float tonemapping = 1.5f;
 
     dstk::Registry core_registry;
-    dispatch_runtime_t progressive_runtime;
-    dispatch_runtime_t transmittance_runtime;
+    vkrg::runtime::DispatchContext progressive_runtime;
+    //dispatch_runtime_t progressive_runtime;
 
     VkFence last_submit;
 
@@ -1010,7 +1010,10 @@ void ConstantResources(void* _pstate, vktk::Context* _vulkan)
     voxel_state_t* _state = (voxel_state_t*)_pstate;
     _state->gui_context = guitk::CreateContext();
 
-    _state->progressive_runtime = progressive_runtime::Create(&_state->core_registry);
+    //_state->progressive_runtime = progressive_runtime::Create(&_state->core_registry);
+    _state->progressive_runtime.vulkan = _vulkan;
+    _state->progressive_runtime.routines = progressive_runtime::Routines();
+    _state->progressive_runtime.graph = progressive_runtime::RenderGraph(_state->core_registry);
 
 #if 1
 
@@ -1164,7 +1167,8 @@ void ConstantResources(void* _pstate, vktk::Context* _vulkan)
     );
 #endif
 
-    _state->progressive_runtime.OnModuleScopeOpen(_state->progressive_runtime, _vulkan);
+    //_state->progressive_runtime.OnModuleScopeOpen(_state->progressive_runtime, _vulkan);
+    _state->progressive_runtime.OnModuleScopeOpen();
 
     return;
 }
@@ -1174,9 +1178,13 @@ void RenderResources(void* _pstate,
                      vktk::Swapchain const& _swapchain)
 {
     voxel_state_t* _state = (voxel_state_t*)_pstate;
+#if 0
     _state->progressive_runtime.OnSwapchainScopeOpen(_state->progressive_runtime,
                                                      _vulkan,
                                                      _swapchain);
+#endif
+
+    _state->progressive_runtime.OnSwapchainScopeOpen(_swapchain);
 }
 
 bool Update(void* _pstate, vktk::Context* _vulkan,
@@ -1393,9 +1401,13 @@ void Draw(void* _pstate,
     vktk::CommandBuffer command_buffer = _vulkan->CreateCommandBuffer(_vulkan->present_queue);
     command_buffer.Begin();
 
+#if 0
     _state->progressive_runtime.Dispatch(_state->progressive_runtime,
                                          _vulkan,
                                          &progressive_args,
+                                         command_buffer);
+#endif
+    _state->progressive_runtime.Dispatch(&progressive_args,
                                          command_buffer);
 
     command_buffer.End();
@@ -1417,9 +1429,12 @@ void Draw(void* _pstate,
     command_buffer.Submit(nullptr, &_acquire_semaphore, &wait_dst_stage, 1u,
                           &_state->last_submit);
 
+#if 0
     _state->progressive_runtime.PostSubmit(_state->progressive_runtime,
                                            _vulkan,
                                            _state->last_submit);
+#endif
+    _state->progressive_runtime.PostSubmit(_state->last_submit);
 
     _vulkan->ScheduleFenceDestroy(_state->last_submit);
     _state->last_submit = VK_NULL_HANDLE;
@@ -1470,7 +1485,8 @@ void Shutdown(void* _pstate,
             _vulkan->DestroyTexture(texture);
     }
 
-    _state->progressive_runtime.Destroy(_state->progressive_runtime, _vulkan);
+    //_state->progressive_runtime.Destroy(_state->progressive_runtime, _vulkan);
+    _state->progressive_runtime.Destroy();
 
     guitk::DeleteContext(_state->gui_context);
 }

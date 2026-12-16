@@ -13,7 +13,8 @@ struct Args
     numtk::vec2f framebuffer_size;
 };
 
-dispatch_runtime_t Create(dstk::Registry* _registry);
+vkrg::layout::RuntimeRoutines Routines();
+vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 } // namespace gui_runtime
 
@@ -25,8 +26,6 @@ namespace gui_runtime
 
 vkrg::layout::DispatchStage FramesDispatchStageInfo();
 vkrg::layout::DispatchStage GlyphsDispatchStageInfo();
-
-vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 struct Impl
 {
@@ -40,18 +39,25 @@ struct Impl
     vktk::Texture gui_symbols_texture;
     VkSampler nearest_sampler;
 
-    void Destroy(vkrg::runtime::DispatchContext _context);
+    void Destroy(vkrg::runtime::DispatchLogic _logic);
 
-    void OnModuleScopeOpen(vkrg::runtime::DispatchContext _context);
-    void OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+    void OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic);
+    void OnModuleScopeClose(vkrg::runtime::DispatchLogic _logic) {}
+    void OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                               vktk::Swapchain const& _swapchain);
+    void OnSwapchainScopeClose(vkrg::runtime::DispatchLogic _logic) {}
 
-    void UpdateBindings(vkrg::runtime::DispatchContext _context,
+    void UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                         Args const& _args);
-    void PostSubmit(vkrg::runtime::DispatchContext _context,
+    void PostSubmit(vkrg::runtime::DispatchLogic _logic,
                     VkFence _fence);
 };
 
+vkrg::layout::RuntimeRoutines Routines() {
+    return vkrg::layout::RuntimeGenerator<Impl, Args>::Make();
+}
+
+#if 0
 dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
@@ -88,16 +94,20 @@ dispatch_runtime_t Create(dstk::Registry* _registry)
 
     return runtime;
 }
+#endif
 
-void Impl::Destroy(vkrg::runtime::DispatchContext _context)
+void Impl::Destroy(vkrg::runtime::DispatchLogic _logic)
 {
-    _context.vulkan.DestroyTexture(gui_font_texture);
-    _context.vulkan.DestroyTexture(gui_symbols_texture);
-    vkDestroySampler(_context.vulkan.device, nearest_sampler, nullptr);
+    _logic.vulkan.DestroyTexture(gui_font_texture);
+    _logic.vulkan.DestroyTexture(gui_symbols_texture);
+    vkDestroySampler(_logic.vulkan.device, nearest_sampler, nullptr);
 }
 
-void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
+void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic)
 {
+    _logic.GenerateStaticRuntime();
+    _logic.ResetDynamicRuntime();
+
     VkSamplerCreateInfo sampler_create{};
     sampler_create.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     sampler_create.pNext = nullptr;
@@ -110,11 +120,11 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     sampler_create.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler_create.minLod = 0.0;
     sampler_create.maxLod = 0.0;
-    CHECKCALL(vkCreateSampler, _context.vulkan.device,
+    CHECKCALL(vkCreateSampler, _logic.vulkan.device,
               &sampler_create, nullptr, &nearest_sampler);
 
     guitk::TextureData const& font_glyphs = guitk::FontBitmap();
-    gui_font_texture = _context.vulkan.CreateTexture(
+    gui_font_texture = _logic.vulkan.CreateTexture(
         font_glyphs.size.x(), font_glyphs.size.y(), 1,
         VK_IMAGE_TYPE_2D,
         VK_FORMAT_R8_UINT,
@@ -126,7 +136,7 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     );
 
     guitk::TextureData const& symbols = guitk::SymbolsBitmap();
-    gui_symbols_texture = _context.vulkan.CreateTexture(
+    gui_symbols_texture = _logic.vulkan.CreateTexture(
         symbols.size.x(), symbols.size.y(), 1,
         VK_IMAGE_TYPE_2D,
         VK_FORMAT_R8_UINT,
@@ -138,37 +148,40 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     );
 }
 
-void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                                 vktk::Swapchain const& _swapchain)
-{}
+{
+    _logic.ClearFramebufferRuntime();
+    _logic.GenerateFramebufferRuntime(_swapchain.format);
+}
 
-void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
+void Impl::UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                           Args const& _args)
 {
     guitk::WidgetStates const* gui_record = _args.gui_record;
 
-    _context.UpdateDynamicInvocationCount(
-        _context.graph.data->parent_node,
+    _logic.UpdateDynamicInvocationCount(
+        _logic.graph.data->parent_node,
         gui_record->frames.size());
 
-    _context.UpdateDynamicInvocationCount(
-        _context.graph["GUIFrames"],
+    _logic.UpdateDynamicInvocationCount(
+        _logic.graph["GUIFrames"],
         1);
-    _context.ClearStageBarriers(
-        _context.graph["GUIFrames"]);
+    _logic.ClearStageBarriers(
+        _logic.graph["GUIFrames"]);
 
-    _context.UpdateDynamicInvocationCount(
-        _context.graph["GUIGlyphs"],
+    _logic.UpdateDynamicInvocationCount(
+        _logic.graph["GUIGlyphs"],
         2);
-    _context.ClearStageBarriers(
-        _context.graph["GUIGlyphs"]);
+    _logic.ClearStageBarriers(
+        _logic.graph["GUIGlyphs"]);
 
     if (gui_record->frames.empty())
         return;
 
     //GUIPipelinePayload& payload = *(GUIPipelinePayload*)_rt.payload;
 
-    gui_glyph_indices = _context.vulkan.CreateBuffer(
+    gui_glyph_indices = _logic.vulkan.CreateBuffer(
         sizeof(uint32_t) * 6 * gui_record->glyphs.size(),
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
         [gui_record](void* buffer) {
@@ -203,7 +216,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         },
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-    gui_glyph_vertices = _context.vulkan.CreateBuffer(
+    gui_glyph_vertices = _logic.vulkan.CreateBuffer(
         sizeof(numtk::vec2f) * 2 * 4 * gui_record->glyphs.size(),
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         [gui_record](void* buffer){
@@ -234,7 +247,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         },
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-    gui_frame_indices = _context.vulkan.CreateBuffer(
+    gui_frame_indices = _logic.vulkan.CreateBuffer(
         sizeof(uint32_t) * 6 * 9,
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
         [](void* buffer) {
@@ -257,7 +270,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         },
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-    gui_frames_vertices = _context.vulkan.CreateBuffer(
+    gui_frames_vertices = _logic.vulkan.CreateBuffer(
         sizeof(numtk::vec2f) * 16 * gui_record->frames.size(),
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         [gui_record](void* buffer){
@@ -301,7 +314,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         },
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-    gui_frame_uv = _context.vulkan.CreateBuffer(
+    gui_frame_uv = _logic.vulkan.CreateBuffer(
         sizeof(numtk::vec2f) * 16,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         [](void* buffer){
@@ -339,42 +352,42 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     {
         guitk::FrameData const& frame = gui_record->frames[index];
 
-        _context.BindGraphicsCommand(
-            _context.graph["GUIFrames"],
+        _logic.BindGraphicsCommand(
+            _logic.graph["GUIFrames"],
             index,
             {
                 vkrg::bind::DispatchCommand_Draw, 6*9, 1
             });
 
 
-        _context.BindVertexInput(
-            _context.graph["GUIFrames"],
+        _logic.BindVertexInput(
+            _logic.graph["GUIFrames"],
             { .type = vkrg::layout::BindingType_VertexInput,
               .vertex_input_index = 0 },
             index,
             { gui_frames_vertices, index * sizeof(numtk::vec2f) * 16 }
         );
 
-        _context.BindVertexInput(
-            _context.graph["GUIFrames"],
+        _logic.BindVertexInput(
+            _logic.graph["GUIFrames"],
             { .type = vkrg::layout::BindingType_VertexInput,
               .vertex_input_index = 1 },
             index,
             { gui_frame_uv, 0 }
         );
 
-        _context.BindIndexInput(
-            _context.graph["GUIFrames"],
+        _logic.BindIndexInput(
+            _logic.graph["GUIFrames"],
             index,
             { gui_frame_indices, 0 }
         );
 
         dstk::Registry::Node glyphs_node =
-            _context.graph["GUIGlyphs"];
+            _logic.graph["GUIGlyphs"];
 
         if (frame.glyph_range[guitk::GlyphPage_Font].second)
         {
-            _context.BindGraphicsCommand(
+            _logic.BindGraphicsCommand(
                 glyphs_node,
                 { 0, index },
                 {
@@ -384,7 +397,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
 
             uint32_t glyph_vertex_offset =
                 frame.glyph_range[guitk::GlyphPage_Font].first*sizeof(numtk::vec2f)*4;
-            _context.BindVertexInput(
+            _logic.BindVertexInput(
                 glyphs_node,
                 { .type = vkrg::layout::BindingType_VertexInput,
                   .vertex_input_index = 0 },
@@ -393,7 +406,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                   glyph_vertex_offset }
             );
 
-            _context.BindVertexInput(
+            _logic.BindVertexInput(
                 glyphs_node,
                 { .type = vkrg::layout::BindingType_VertexInput,
                   .vertex_input_index = 1 },
@@ -403,7 +416,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                   + glyph_vertex_offset }
             );
 
-            _context.BindIndexInput(
+            _logic.BindIndexInput(
                 glyphs_node,
                 { 0, index },
                 { gui_glyph_indices,
@@ -418,7 +431,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             };
 
             VkWriteDescriptorSet binding =
-                _context.BindShaderResource(
+                _logic.BindShaderResource(
                     glyphs_node,
                     vkrg::layout::BindingPoint{
                         .type = vkrg::layout::BindingType_Shader,
@@ -429,12 +442,12 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                         .images = { image_info }
                     });
 
-            vkUpdateDescriptorSets(_context.vulkan.device, 1, &binding, 0u, nullptr);
+            vkUpdateDescriptorSets(_logic.vulkan.device, 1, &binding, 0u, nullptr);
         }
 
         if (frame.glyph_range[guitk::GlyphPage_Symbols].second)
         {
-            _context.BindGraphicsCommand(
+            _logic.BindGraphicsCommand(
                 glyphs_node,
                 { 1, index },
                 {
@@ -444,7 +457,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
 
             uint32_t glyph_vertex_offset =
                 frame.glyph_range[guitk::GlyphPage_Symbols].first*sizeof(numtk::vec2f)*4;
-            _context.BindVertexInput(
+            _logic.BindVertexInput(
                 glyphs_node,
                 { .type = vkrg::layout::BindingType_VertexInput,
                   .vertex_input_index = 0 },
@@ -453,7 +466,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                   glyph_vertex_offset }
             );
 
-            _context.BindVertexInput(
+            _logic.BindVertexInput(
                 glyphs_node,
                 { .type = vkrg::layout::BindingType_VertexInput,
                   .vertex_input_index = 1 },
@@ -463,7 +476,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                   + glyph_vertex_offset }
             );
 
-            _context.BindIndexInput(
+            _logic.BindIndexInput(
                 glyphs_node,
                 { 1, index },
                 { gui_glyph_indices,
@@ -478,7 +491,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             };
 
             VkWriteDescriptorSet binding =
-                _context.BindShaderResource(
+                _logic.BindShaderResource(
                     glyphs_node,
                     vkrg::layout::BindingPoint{
                         .type = vkrg::layout::BindingType_Shader,
@@ -489,44 +502,44 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                         .images = { image_info }
                     });
 
-            vkUpdateDescriptorSets(_context.vulkan.device, 1, &binding, 0u, nullptr);
+            vkUpdateDescriptorSets(_logic.vulkan.device, 1, &binding, 0u, nullptr);
         }
     }
 
-    _context.BindBarrier(
-        _context.graph["GUIFrames"], {
+    _logic.BindBarrier(
+        _logic.graph["GUIFrames"], {
             .type = vkrg::bind::BufferResource,
             .stage = VK_PIPELINE_STAGE_TRANSFER_BIT,
             .access = VK_ACCESS_TRANSFER_WRITE_BIT,
             .buffer = gui_frames_vertices
         });
 
-    _context.BindBarrier(
-        _context.graph["GUIFrames"], {
+    _logic.BindBarrier(
+        _logic.graph["GUIFrames"], {
             .type = vkrg::bind::BufferResource,
             .stage = VK_PIPELINE_STAGE_TRANSFER_BIT,
             .access = VK_ACCESS_TRANSFER_WRITE_BIT,
             .buffer = gui_frame_indices
         });
 
-    _context.BindBarrier(
-        _context.graph["GUIFrames"], {
+    _logic.BindBarrier(
+        _logic.graph["GUIFrames"], {
             .type = vkrg::bind::BufferResource,
             .stage = VK_PIPELINE_STAGE_TRANSFER_BIT,
             .access = VK_ACCESS_TRANSFER_WRITE_BIT,
             .buffer = gui_frame_uv
         });
 
-    _context.BindBarrier(
-        _context.graph["GUIGlyphs"], {
+    _logic.BindBarrier(
+        _logic.graph["GUIGlyphs"], {
             .type = vkrg::bind::BufferResource,
             .stage = VK_PIPELINE_STAGE_TRANSFER_BIT,
             .access = VK_ACCESS_TRANSFER_WRITE_BIT,
             .buffer = gui_glyph_vertices
         });
 
-    _context.BindBarrier(
-        _context.graph["GUIGlyphs"], {
+    _logic.BindBarrier(
+        _logic.graph["GUIGlyphs"], {
             .type = vkrg::bind::BufferResource,
             .stage = VK_PIPELINE_STAGE_TRANSFER_BIT,
             .access = VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -538,8 +551,8 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
          ++index)
     {
         numtk::vec2f* frame_constants =
-            (numtk::vec2f*)_context.BindPushConstants(
-                _context.graph["GUIFrames"],
+            (numtk::vec2f*)_logic.BindPushConstants(
+                _logic.graph["GUIFrames"],
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
                     .push_constant_range = 0
@@ -547,8 +560,8 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         frame_constants[0] = _args.framebuffer_size;
 
         numtk::vec2f* font_constants =
-            (numtk::vec2f*)_context.BindPushConstants(
-                _context.graph["GUIGlyphs"],
+            (numtk::vec2f*)_logic.BindPushConstants(
+                _logic.graph["GUIGlyphs"],
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
                     .push_constant_range = 0
@@ -556,8 +569,8 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         font_constants[0] = _args.framebuffer_size;
 
         numtk::vec2f* symbols_constants =
-            (numtk::vec2f*)_context.BindPushConstants(
-                _context.graph["GUIGlyphs"],
+            (numtk::vec2f*)_logic.BindPushConstants(
+                _logic.graph["GUIGlyphs"],
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
                     .push_constant_range = 0
@@ -566,10 +579,10 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 }
 
-void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
+void Impl::PostSubmit(vkrg::runtime::DispatchLogic _logic,
                       VkFence _fence)
 {
-    _context.vulkan.ScheduleRoutine(
+    _logic.vulkan.ScheduleRoutine(
         _fence,
         [index_buffer = gui_frame_indices
          , vertex_buffer = gui_frames_vertices

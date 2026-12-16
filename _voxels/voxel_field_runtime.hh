@@ -97,15 +97,13 @@ struct Args
     vktk::Texture trlut;
 };
 
-dispatch_runtime_t Create(dstk::Registry* _registry);
+vkrg::layout::RuntimeRoutines Routines();
+vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 } // namespace voxel_field_runtime
 
-
 namespace voxel_field_runtime
 {
-
-vkrg::layout::DispatchGraph RenderGraph(dstk::Registry& _registry);
 
 struct MatrixBlock
 {
@@ -140,21 +138,28 @@ struct Impl
     vktk::Buffer matrix_buffer;
     vktk::Buffer staging_buffer;
 
-    void BindField(vkrg::runtime::DispatchContext& _context,
+    void BindField(vkrg::runtime::DispatchLogic& _logic,
                    FieldDescriptor const& _descriptor);
 
-    void Destroy(vkrg::runtime::DispatchContext _context);
+    void Destroy(vkrg::runtime::DispatchLogic _logic);
 
-    void OnModuleScopeOpen(vkrg::runtime::DispatchContext _context);
-    void OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+    void OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic);
+    void OnModuleScopeClose(vkrg::runtime::DispatchLogic _logic) {}
+    void OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                               vktk::Swapchain const& _swapchain);
+    void OnSwapchainScopeClose(vkrg::runtime::DispatchLogic _logic) {}
 
-    void UpdateBindings(vkrg::runtime::DispatchContext _context,
+    void UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                         Args const& _args);
-    void PostSubmit(vkrg::runtime::DispatchContext _context,
+    void PostSubmit(vkrg::runtime::DispatchLogic _logic,
                     VkFence _fence);
 };
 
+vkrg::layout::RuntimeRoutines Routines() {
+    return vkrg::layout::RuntimeGenerator<Impl, Args>::Make();
+}
+
+#if 0
 dispatch_runtime_t Create(dstk::Registry* _registry)
 {
     dispatch_runtime_t runtime = {};
@@ -191,18 +196,22 @@ dispatch_runtime_t Create(dstk::Registry* _registry)
 
     return runtime;
 }
+#endif
 
-void Impl::Destroy(vkrg::runtime::DispatchContext _context)
+void Impl::Destroy(vkrg::runtime::DispatchLogic _logic)
 {
-    vkDestroySampler(_context.vulkan.device, nearest_sampler, nullptr);
-    vkDestroySampler(_context.vulkan.device, skybox_sampler, nullptr);
-    vkDestroySampler(_context.vulkan.device, linear_clamp_sampler, nullptr);
-    _context.vulkan.DestroyBuffer(matrix_buffer);
-    _context.vulkan.DestroyBuffer(staging_buffer);
+    vkDestroySampler(_logic.vulkan.device, nearest_sampler, nullptr);
+    vkDestroySampler(_logic.vulkan.device, skybox_sampler, nullptr);
+    vkDestroySampler(_logic.vulkan.device, linear_clamp_sampler, nullptr);
+    _logic.vulkan.DestroyBuffer(matrix_buffer);
+    _logic.vulkan.DestroyBuffer(staging_buffer);
 }
 
-void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
+void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchLogic _logic)
 {
+    _logic.GenerateStaticRuntime();
+    _logic.ResetDynamicRuntime();
+
     VkSamplerCreateInfo sampler_create{};
     sampler_create.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     sampler_create.pNext = nullptr;
@@ -215,26 +224,26 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     sampler_create.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler_create.minLod = 0.0;
     sampler_create.maxLod = 0.0;
-    CHECKCALL(vkCreateSampler, _context.vulkan.device,
+    CHECKCALL(vkCreateSampler, _logic.vulkan.device,
               &sampler_create, nullptr, &nearest_sampler);
 
     sampler_create.magFilter = VK_FILTER_LINEAR;
     sampler_create.minFilter = VK_FILTER_LINEAR;
     sampler_create.addressModeU = VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-    CHECKCALL(vkCreateSampler, _context.vulkan.device,
+    CHECKCALL(vkCreateSampler, _logic.vulkan.device,
               &sampler_create, nullptr, &skybox_sampler);
 
     sampler_create.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    CHECKCALL(vkCreateSampler, _context.vulkan.device,
+    CHECKCALL(vkCreateSampler, _logic.vulkan.device,
               &sampler_create, nullptr, &linear_clamp_sampler);
 
-    staging_buffer = _context.vulkan.CreateBuffer(
+    staging_buffer = _logic.vulkan.CreateBuffer(
         sizeof(MatrixBlock),
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
         | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
-    matrix_buffer = _context.vulkan.CreateBuffer(
+    matrix_buffer = _logic.vulkan.CreateBuffer(
         sizeof(MatrixBlock),
         VK_BUFFER_USAGE_TRANSFER_DST_BIT
         | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
@@ -247,7 +256,7 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
 
     {
         vktk::CommandBuffer command_buffer =
-            _context.vulkan.CreateCommandBuffer(_context.vulkan.present_queue);
+            _logic.vulkan.CreateCommandBuffer(_logic.vulkan.present_queue);
         command_buffer.Begin();
 
         command_buffer.BufferTransitions(
@@ -276,11 +285,14 @@ void Impl::OnModuleScopeOpen(vkrg::runtime::DispatchContext _context)
     }
 }
 
-void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchContext _context,
+void Impl::OnSwapchainScopeOpen(vkrg::runtime::DispatchLogic _logic,
                                 vktk::Swapchain const& _swapchain)
-{}
+{
+    _logic.ClearFramebufferRuntime();
+    _logic.GenerateFramebufferRuntime(_swapchain.format);
+}
 
-void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
+void Impl::UpdateBindings(vkrg::runtime::DispatchLogic _logic,
                           Args const& _args)
 {
     if (!_args.field_descriptor)
@@ -288,7 +300,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
 
     FieldDescriptor& descriptor = *_args.field_descriptor;
 
-    BindField(_context, descriptor);
+    BindField(_logic, descriptor);
 
     {
         descriptor.residency_mutex->Lock();
@@ -298,7 +310,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         else
         {
             for (auto upload : *descriptor.pending_uploads)
-                _context.vulkan.CommitStaging(*upload);
+                _logic.vulkan.CommitStaging(*upload);
             descriptor.pending_uploads->clear();
 
             std::memcpy(descriptor.residency_staging.alloc.map,
@@ -306,7 +318,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                         sizeof(uint32_t) * descriptor.residency_entry_count);
 
             vktk::CommandBuffer command_buffer =
-                _context.vulkan.CreateCommandBuffer(_context.vulkan.present_queue);
+                _logic.vulkan.CreateCommandBuffer(_logic.vulkan.present_queue);
             command_buffer.Begin();
 
             command_buffer.BufferTransitions(
@@ -338,7 +350,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             submit_info.signal_fence = &sync_fence;
             command_buffer.Submit(submit_info);
 
-            _context.vulkan.ScheduleRoutine(
+            _logic.vulkan.ScheduleRoutine(
                 sync_fence,
                 [&descriptor](vktk::Context& _vulkan) {
                     descriptor.residency_mutex->Unlock();
@@ -365,7 +377,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             matrix->screen_size = _args.framebuffer_size.cast<int32_t>();
 
             vktk::CommandBuffer command_buffer =
-                _context.vulkan.CreateCommandBuffer(_context.vulkan.present_queue);
+                _logic.vulkan.CreateCommandBuffer(_logic.vulkan.present_queue);
             command_buffer.Begin();
 
             command_buffer.BufferTransitions(
@@ -400,12 +412,12 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
             std::cos(_args.sun_spherical[1]) * std::sin(_args.sun_spherical[0])
         }.normalise();
 
-        dstk::Registry::Node sparse_region_node = _context.graph["SparseRegion"];
+        dstk::Registry::Node sparse_region_node = _logic.graph["SparseRegion"];
 
         std::vector<VkWriteDescriptorSet> desc_writes = {};
 
         desc_writes.push_back(
-            _context.BindShaderResource(sparse_region_node,
+            _logic.BindShaderResource(sparse_region_node,
                                         vkrg::layout::BindingPoint{
                                             .type = vkrg::layout::BindingType_Shader,
                                             .shader = { 0, 2 }
@@ -422,7 +434,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                                         }));
 
         desc_writes.push_back(
-            _context.BindShaderResource(sparse_region_node,
+            _logic.BindShaderResource(sparse_region_node,
                                         vkrg::layout::BindingPoint{
                                             .type = vkrg::layout::BindingType_Shader,
                                             .shader = { 0, 3 }
@@ -438,7 +450,7 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
                                             }
                                         }));
 
-        vkUpdateDescriptorSets(_context.vulkan.device,
+        vkUpdateDescriptorSets(_logic.vulkan.device,
                                desc_writes.size(), desc_writes.data(),
                                0u, nullptr);
 
@@ -446,10 +458,10 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
         command.command = vkrg::bind::DispatchCommand_Draw;
         command.vertex_count = 36;
         command.instance_count = 1;
-        _context.BindGraphicsCommand(sparse_region_node, 0, command);
+        _logic.BindGraphicsCommand(sparse_region_node, 0, command);
 
         SparseRegionPushConstants* push_constants =
-            (SparseRegionPushConstants*)_context.BindPushConstants(
+            (SparseRegionPushConstants*)_logic.BindPushConstants(
                 sparse_region_node,
                 {
                     .type = vkrg::layout::BindingType_PushConstantRange,
@@ -468,11 +480,11 @@ void Impl::UpdateBindings(vkrg::runtime::DispatchContext _context,
     }
 }
 
-void Impl::PostSubmit(vkrg::runtime::DispatchContext _context,
+void Impl::PostSubmit(vkrg::runtime::DispatchLogic _logic,
                       VkFence _fence)
 {}
 
-void Impl::BindField(vkrg::runtime::DispatchContext& _context,
+void Impl::BindField(vkrg::runtime::DispatchLogic& _logic,
                      FieldDescriptor const& _descriptor)
 {
     {
@@ -512,10 +524,10 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
             { 3, (void*)&desc_count_allocs[2] }
         });
 
-        _context.ResetDynamicRuntime(pNext_map);
+        _logic.ResetDynamicRuntime(pNext_map);
     }
 
-    dstk::Registry::Node sparse_region_node = _context.graph["SparseRegion"];
+    dstk::Registry::Node sparse_region_node = _logic.graph["SparseRegion"];
 
     std::vector<VkDescriptorImageInfo> nodes_info{};
     std::vector<VkDescriptorImageInfo> offsets_info{};
@@ -555,7 +567,7 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
 
     std::vector<VkWriteDescriptorSet> desc_writes = {};
     desc_writes.push_back(
-        _context.BindShaderResource(
+        _logic.BindShaderResource(
             sparse_region_node,
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
@@ -573,7 +585,7 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
     residency_buffer_info.range = _descriptor.residency_entry_count * sizeof(uint32_t);
 
     desc_writes.push_back(
-        _context.BindShaderResource(
+        _logic.BindShaderResource(
             sparse_region_node,
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
@@ -586,7 +598,7 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
     );
 
     desc_writes.push_back(
-        _context.BindShaderResource(
+        _logic.BindShaderResource(
             sparse_region_node,
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
@@ -599,7 +611,7 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
     );
 
     desc_writes.push_back(
-        _context.BindShaderResource(
+        _logic.BindShaderResource(
             sparse_region_node,
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
@@ -612,7 +624,7 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
     );
 
     desc_writes.push_back(
-        _context.BindShaderResource(
+        _logic.BindShaderResource(
             sparse_region_node,
             vkrg::layout::BindingPoint{
                 .type = vkrg::layout::BindingType_Shader,
@@ -624,7 +636,7 @@ void Impl::BindField(vkrg::runtime::DispatchContext& _context,
             })
     );
 
-    vkUpdateDescriptorSets(_context.vulkan.device,
+    vkUpdateDescriptorSets(_logic.vulkan.device,
                            desc_writes.size(),
                            desc_writes.data(),
                            0u,
